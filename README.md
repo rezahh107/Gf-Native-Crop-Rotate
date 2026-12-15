@@ -58,10 +58,11 @@ An opted-in native **Single File** field gets a minimal center-crop (50–95%), 
 
 The server-side `gform_validation` hook rejects an observed uploaded file without the confirmation marker and rejects invalid enabled Multi-File configuration, leaving Gravity Forms' own file validator authoritative. The marker is client-supplied **and is not cryptographic proof of genuine crop**; forged requests, alternative GF Ajax file representations and hook ordering require genuine integration evidence. Same-field GP File Upload Pro conflict introspection is **not implemented** pending licensed vendor evidence. Do not enable both on one field.
 
-**Scope limits:** PNG/JPEG only, 12 MB prototype input cap; 6000×6000 dimension check occurs *after* decoding. A deliberately simple center crop is used, not a production-quality editor. Conditional optimization, giant-image pre-decode memory controls, cross-browser/mobile/accessibility completion and all GF upload modes remain open.
+**Scope limits:** PNG/JPEG only, 12 MiB prototype input cap; PNG/JPEG header dimensions checked before decode, with a provisional 6000-pixel edge and 16-megapixel budget, followed by a decoded-dimension check. Source bitmap and preview are released after confirmation. A deliberately simple center crop is used, not a production-quality editor. Conditional output optimization, broader decoder robustness, cross-browser/mobile/accessibility completion and current-head GF upload qualification remain open. The header budget is not a comprehensive defense against malformed decoder inputs or a measured device memory guarantee.
 
 Independent browser experiment (optional developer tools: Python 3, Pillow, Playwright and a Chromium executable):
 ```sh
 python tests/browser_check.py
+python tests/browser_decode_budget.py
 ```
 This script tests **real Chromium Canvas → File → native FileList → FormData** against `tests/browser-fixture.html`, a deliberately fabricated DOM. It is **not Gravity Forms**, WordPress, actual HTTP submission, or Entry-persistence proof. See `docs/P1_HANDOFF_EVIDENCE.md` for versions/results and the exact runtime prerequisite.

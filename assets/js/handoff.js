@@ -3,6 +3,48 @@
   'use strict';
   const controllers = new WeakMap();
 
+  // Conservative provisional decoder budget, not an output optimization target.
+  const MAX_EDGE = 6000;
+  const MAX_PIXELS = 16000000;
+  function withinBudget(width, height) {
+    return width > 0 && height > 0 && width <= MAX_EDGE && height <= MAX_EDGE && width * height <= MAX_PIXELS;
+  }
+  async function checkImageHeader(file) {
+    // The existing 12 MiB input cap bounds this read. Never ask the decoder to discover dimensions.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    let width = 0, height = 0;
+    if (file.type === 'image/png') {
+      if (bytes.length < 33 || view.getUint32(0) !== 0x89504e47 || view.getUint32(4) !== 0x0d0a1a0a ||
+          view.getUint32(8) !== 13 || view.getUint32(12) !== 0x49484452) throw new Error('Invalid PNG header');
+      width = view.getUint32(16);
+      height = view.getUint32(20);
+    } else if (file.type === 'image/jpeg') {
+      if (bytes.length < 4 || view.getUint16(0) !== 0xffd8) throw new Error('Invalid JPEG header');
+      let offset = 2;
+      while (offset < bytes.length) {
+        if (bytes[offset++] !== 0xff) throw new Error('Invalid JPEG segment');
+        while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+        if (offset >= bytes.length) break;
+        const marker = bytes[offset++];
+        if (marker === 0xda || marker === 0xd9) break;
+        if (marker === 0x01) continue;
+        if (offset + 2 > bytes.length) break;
+        const length = view.getUint16(offset);
+        if (length < 2 || offset + length > bytes.length) throw new Error('Invalid JPEG segment length');
+        // SOF markers, excluding DHT (C4), JPG (C8) and DAC (CC).
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+          if (length < 8) throw new Error('Invalid JPEG frame');
+          height = view.getUint16(offset + 3);
+          width = view.getUint16(offset + 5);
+          break;
+        }
+        offset += length;
+      }
+    }
+    if (!withinBudget(width, height)) throw new Error('Image exceeds decoder budget or has invalid dimensions');
+  }
+
   function attach(editor) {
     if (controllers.has(editor)) return;
     const form = editor.closest('form');
@@ -18,6 +60,15 @@
     const cancel = editor.querySelector('.gfncr-cancel');
     const status = editor.querySelector('.gfncr-status');
     if (!input || input.multiple || !marker || !controls || !confirm) return;
+    // Reserve a square for every quarter-turn; the rotated preview must not cover controls.
+    const previewFrame = document.createElement('div');
+    previewFrame.style.cssText = 'display:grid;place-items:center;width:100%;max-width:240px;aspect-ratio:1;overflow:hidden';
+    preview.before(previewFrame);
+    previewFrame.append(preview);
+    preview.style.maxWidth = '100%';
+    preview.style.maxHeight = '100%';
+    preview.style.minWidth = '0';
+    preview.style.minHeight = '0';
     const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, url: null, previewTransform: null };
     controllers.set(editor, state);
 
@@ -27,6 +78,7 @@
       if (state.bitmap) state.bitmap.close();
       if (state.url) URL.revokeObjectURL(state.url);
       state.bitmap = null;
+      preview.removeAttribute('src');
       state.url = null;
       state.source = null;
       state.edited = null;
@@ -72,11 +124,13 @@
       }
       message('Preparing image…');
       try {
+        await checkImageHeader(picked);
+        if (gen !== state.generation) return;
         const bitmap = await createImageBitmap(picked);
         if (gen !== state.generation) { bitmap.close(); return; }
-        if (bitmap.width > 6000 || bitmap.height > 6000) {
+        if (!withinBudget(bitmap.width, bitmap.height)) {
           bitmap.close(); state.source = null;
-          throw new Error('Image dimensions exceed the prototype limit.');
+          throw new Error('Image exceeds the decoder budget.');
         }
         state.bitmap = bitmap;
         state.url = URL.createObjectURL(picked);
@@ -88,7 +142,7 @@
         if (gen !== state.generation) return;
         state.source = null;
         state.failed = true;
-        message('Could not open this image. Select another JPG/PNG.');
+        message('Could not open this image. Select a valid JPG/PNG within 6000 pixels per edge and 16 megapixels.');
       }
     });
 
@@ -133,6 +187,13 @@
         transfer.items.add(edited);
         input.files = transfer.files;
         if (input.files.length !== 1 || input.files[0] !== edited) throw new Error('Native FileList replacement failed');
+        // Release source pixels once the native input owns the confirmed File.
+        state.bitmap.close();
+        state.bitmap = null;
+        if (state.url) URL.revokeObjectURL(state.url);
+        state.url = null;
+        preview.removeAttribute('src');
+        state.source = null;
         state.edited = edited;
         marker.value = 'confirmed';
         controls.hidden = true;
