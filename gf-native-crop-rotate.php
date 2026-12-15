@@ -54,9 +54,15 @@ function gfncr_editor_script(): void {
     ?>
     <script>
     fieldSettings.fileupload += ', .gfncr_setting';
+    function gfncrIsEnabled(field) {
+        return !!field && [true, 1, '1'].includes(field.gfncrEnabled);
+    }
+    function gfncrIsEligible(field) {
+        return !!field && field.type === 'fileupload' && [false, 0, '0', null, undefined].includes(field.multipleFiles);
+    }
     function gfncrSetEnabled(input) {
         const field = GetSelectedField();
-        if (input.checked && field.multipleFiles) {
+        if (input.checked && !gfncrIsEligible(field)) {
             input.checked = false;
             window.alert(<?php echo wp_json_encode( __( 'Only native Single File Upload is supported. Turn off Multi-File first; no configuration was changed.', 'gf-native-crop-rotate' ) ); ?>);
             return;
@@ -64,7 +70,15 @@ function gfncr_editor_script(): void {
         SetFieldProperty('gfncrEnabled', input.checked);
     }
     jQuery(document).on('gform_load_field_settings', function(event, field) {
-        jQuery('#gfncr_enabled').prop('checked', field.gfncrEnabled === true || field.gfncrEnabled === 1 || field.gfncrEnabled === '1');
+        jQuery('#gfncr_enabled').prop('checked', gfncrIsEnabled(field));
+    });
+    // Also cover changes made after activation; preserve native editor errors and field settings.
+    gform.addFilter('gform_validation_error_form_editor', function(error, form) {
+        if (error || !form || !Array.isArray(form.fields)) return error;
+        if (form.fields.some(field => gfncrIsEnabled(field) && !gfncrIsEligible(field))) {
+            return <?php echo wp_json_encode( __( 'Native Crop & Rotate requires native Single File Upload. Correct the incompatible field or turn off Crop & Rotate before saving; no field settings were changed.', 'gf-native-crop-rotate' ) ); ?>;
+        }
+        return error;
     });
     </script>
     <?php

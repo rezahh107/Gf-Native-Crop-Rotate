@@ -10,6 +10,7 @@ php -r 'if (PHP_VERSION_ID < 80200) { fwrite(STDERR, "PHP 8.2+ required\n"); exi
 find . -name '*.php' -type f -not -path './vendor/*' -exec sh -c 'for file do php -l "$file" || exit "$?"; done' sh {} +
 node --check assets/js/handoff.js
 php tests/smoke.php
+node tests/editor_contract.cjs
 for runtime_dir in includes languages; do
     if [ -d "$runtime_dir" ] && [ -n "$(find "$runtime_dir" -type f -print -quit)" ]; then
         echo "Unexpected unpackaged runtime source in $runtime_dir" >&2; exit 1
