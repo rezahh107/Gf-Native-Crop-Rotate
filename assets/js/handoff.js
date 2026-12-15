@@ -61,6 +61,9 @@
     const status = editor.querySelector('.gfncr-status');
     if (!input || input.multiple || !marker || !controls || !confirm) return;
     const initialEditor = editor.cloneNode(true); // Plugin-owned markup for input-only replacement.
+    // Discard must remain reachable while decode/export fails or is pending.
+    controls.after(cancel);
+    cancel.hidden = true;
     // Reserve a square for every quarter-turn; the rotated preview must not cover controls.
     const previewFrame = document.createElement('div');
     previewFrame.style.cssText = 'display:grid;place-items:center;width:100%;max-width:240px;aspect-ratio:1;overflow:hidden';
@@ -214,6 +217,7 @@
       controls.hidden = true;
       selection.hidden = true;
       confirm.disabled = false;
+      cancel.hidden = true;
     }
     function ready() { return !!state.edited && !state.busy && input.files.length === 1 && input.files[0] === state.edited && marker.value === 'confirmed'; }
     function blocksSubmission() {
@@ -250,6 +254,7 @@
       cleanup();
       if (!picked) { message(labelText('Choose an image to edit.', 'تصویری برای ویرایش انتخاب کنید.')); return; }
       state.source = picked; // Retained only in browser memory, never in the native input.
+      cancel.hidden = false;
       const gen = state.generation;
       if (!['image/png', 'image/jpeg'].includes(picked.type) || picked.size > 12 * 1024 * 1024) {
         message(labelText('Only JPG/PNG up to 12 MB is supported in this prototype.', 'فقط تصویر JPG یا PNG تا ۱۲ مگابایت قابل انتخاب است.'));
@@ -302,7 +307,7 @@
       showSelection();
       message(labelText('Rotation ' + state.angle + '°. Confirm to apply.', 'چرخش ' + state.angle + ' درجه. برای اعمال تأیید کنید.'));
     });
-    cancel.addEventListener('click', () => { cleanup(); message(labelText('Editing cancelled. No image will be uploaded.', 'ویرایش لغو شد؛ تصویری بارگذاری نمی‌شود.')); });
+    cancel.addEventListener('click', () => { cleanup(); message(labelText('Editing cancelled. No image will be uploaded.', 'ویرایش لغو شد؛ تصویری بارگذاری نمی‌شود.')); input.focus(); });
 
     confirm.addEventListener('click', async () => {
       if (state.busy || !state.source || !state.bitmap) return;
@@ -365,6 +370,7 @@
         state.edited = edited;
         marker.value = 'confirmed';
         controls.hidden = true;
+        cancel.hidden = true;
         state.busy = false;
         state.assigning = true;
         try { input.dispatchEvent(new Event('change', { bubbles: true })); } // Notify GF/other native listeners.
@@ -374,6 +380,7 @@
         if (gen !== state.generation) return;
         cleanup();
         state.failed = true;
+        cancel.hidden = false;
         message(labelText('Edited file could not be handed to the native upload input. Please select again.', 'تحویل تصویر ویرایش‌شده به فیلد بارگذاری انجام نشد. دوباره تصویر را انتخاب کنید.'));
       } finally {
         if (gen === state.generation) { state.busy = false; confirm.disabled = false; }
