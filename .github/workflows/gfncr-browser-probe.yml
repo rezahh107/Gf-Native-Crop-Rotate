@@ -1,0 +1,60 @@
+name: Bounded GFNCR browser qualification
+on:
+  push:
+    branches: [audit/gf-official-manifest-20261215]
+    paths: ['.github/workflows/gfncr-browser-probe.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/audit/gf-official-manifest-20261215'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8435f4f4bd43bbbabf076b532d0f31c8eb01cb1f
+          persist-credentials: false
+      - name: Assert product identity and prepare browser
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "8435f4f4bd43bbbabf076b532d0f31c8eb01cb1f"
+          python3 -m venv "$RUNNER_TEMP/browser-venv"
+          . "$RUNNER_TEMP/browser-venv/bin/activate"
+          pip install --disable-pip-version-check playwright==1.57.0 Pillow==12.3.0
+          python -m playwright install --with-deps "$ENGINE"
+      - name: Run existing pixel and recovery oracles on the missing engine
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -eu
+          . "$RUNNER_TEMP/browser-venv/bin/activate"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          engine=os.environ['ENGINE']
+          assert engine in ('firefox','webkit')
+          for name in ('browser_crop_selection','browser_recovery'):
+              path=Path('tests')/(name+'.py')
+              s=path.read_text()
+              old="p.chromium.launch(executable_path=os.environ.get('GFNCR_CHROMIUM') or shutil.which('chromium'), args=['--no-sandbox'])"
+              if old not in s: old=old.replace(", args=",",args=")
+              assert s.count(old)==1, name
+              s=s.replace(old, 'p.'+engine+'.launch()')
+              s=s.replace("print('Chromium', browser.version)", "print('"+engine+"', browser.version)")
+              if engine=='firefox' and name=='browser_crop_selection':
+                  # Firefox does not emulate mobile layout; keep narrow viewport and pixel oracle,
+                  # substitute mouse for touch only (explicitly not Firefox touch evidence).
+                  s=s.replace('has_touch=True, is_mobile=True','has_touch=False, is_mobile=False')
+                  s=s.replace('.tap()', '.click()').replace('page.touchscreen.tap(', 'page.mouse.click(')
+                  s=s.replace('TOUCH SELECT EXACT PIXELS PASS','MOUSE SELECT EXACT PIXELS PASS')
+              (path.parent/(name+'_engine_probe.py')).write_text(s)
+          PY
+          python tests/browser_crop_selection_engine_probe.py
+          python tests/browser_recovery_engine_probe.py
