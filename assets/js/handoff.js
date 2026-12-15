@@ -289,17 +289,36 @@
         const rect = cropRect();
         const [sx, sy, sw, sh] = sourceRect(rect);
         const canvas = document.createElement('canvas');
-        canvas.width = rect.w;
-        canvas.height = rect.h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas not available');
-        ctx.translate(canvas.width / 2, canvas.height / 2);
-        ctx.rotate(state.angle * Math.PI / 180);
-        ctx.drawImage(bitmap, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
         const mime = state.source.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, 0.92));
+        const angle = state.angle;
+        async function render(width, height, quality) {
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas not available');
+          ctx.translate(width / 2, height / 2);
+          ctx.scale(width / rect.w, height / rect.h);
+          ctx.rotate(angle * Math.PI / 180);
+          ctx.drawImage(bitmap, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, quality));
+          if (!blob || blob.type !== mime || !blob.size) throw new Error('Export failed');
+          return blob;
+        }
+        let blob = await render(rect.w, rect.h, 0.92);
+        let outputWidth = rect.w, outputHeight = rect.h;
         if (gen !== state.generation) return;
-        if (!blob || blob.type !== mime || !blob.size) throw new Error('Export failed');
+        // Provisional soft output policy: keep adequate images at full crop resolution.
+        // A second encoding, when justified, starts from the original bitmap, not lossy output.
+        const longEdge = Math.max(rect.w, rect.h);
+        if (blob.size > 1024 * 1024 && longEdge > 1200) {
+          const scale = 1200 / longEdge;
+          const width = Math.max(1, Math.round(rect.w * scale));
+          const height = Math.max(1, Math.round(rect.h * scale));
+          const optimized = await render(width, height, 0.85);
+          if (gen !== state.generation) return;
+          if (optimized.size < blob.size) { blob = optimized; outputWidth = width; outputHeight = height; }
+        }
+        // Gravity Forms still owns its configured maximum size/type and server validation.
         const extension = mime === 'image/png' ? '.png' : '.jpg';
         const originalName = state.source.name.replace(/\.[^/.]+$/, '').slice(0, 100) || 'image';
         const edited = new File([blob], originalName + '-edited' + extension, { type: mime, lastModified: Date.now() });
@@ -321,7 +340,7 @@
         state.assigning = true;
         try { input.dispatchEvent(new Event('change', { bubbles: true })); } // Notify GF/other native listeners.
         finally { state.assigning = false; }
-        message(labelText('Edited file ready: ' + canvas.width + '×' + canvas.height + ', ' + edited.size + ' bytes.', 'تصویر ویرایش‌شده آماده است: ' + canvas.width + '×' + canvas.height + ' پیکسل.'));
+        message(labelText('Edited file ready: ' + outputWidth + '×' + outputHeight + ', ' + edited.size + ' bytes.', 'تصویر ویرایش‌شده آماده است: ' + outputWidth + '×' + outputHeight + ' پیکسل.'));
       } catch (error) {
         if (gen !== state.generation) return;
         cleanup();
