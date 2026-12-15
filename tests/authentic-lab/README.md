@@ -2,7 +2,7 @@
 
 ## Current continuation — 2026-12-15 (NOT_RUN)
 
-The historical licensed-package source below is retained solely as dated evidence. It is not authorized for another run. The workflow now has no GPP checkout or public fallback; automatic vendor execution is removed while provisioning is unresolved. The current immutable subject is `523839a8192b6d257dcd169d7f6c0332e53c2c10`. The existing WP/MariaDB/WP-CLI/browser setup and sanitized evidence collection are retained. The branch-only manual workflow cannot dispatch until registered on the default branch or given a trusted branch trigger; do not change that before verifying rights and environment restrictions.
+The historical licensed-package source below is retained solely as dated evidence. It is not authorized for another run. The workflow now has no GPP checkout or public fallback; automatic vendor execution is removed while provisioning is unresolved. The current immutable subject is `24ae6fff3486d13009c8706b22755939a9e54c7b`. The existing WP/MariaDB/WP-CLI/browser setup and sanitized evidence collection are retained. The branch-only manual workflow cannot dispatch until registered on the default branch or given a trusted branch trigger; do not change that before verifying rights and environment restrictions.
 
 The Owner reconfirmed laboratory use of the historical archive on 2026-12-15. Actual byte inspection matched its recorded SHA-256 and ZIP structure, but confirmed modified license-response handling and an alternate management endpoint in the vendor entrypoint. This is a technical integrity issue independent of Owner permission. Do not execute the modified archive or expose it. The hold and hash rejection remain effective. No vendor code has been modified.
 
@@ -56,3 +56,9 @@ Actions run [43020195608](https://github.com/rezahh107/Gf-Native-Crop-Rotate/act
 ## Local developer commands (requires actual installed host)
 
 `sh scripts/verify.sh` remains independent of licensed assets. The authentic integration workflow does not run in the present assistant container (no MySQL or required PHP extension). Reproduce by running the trusted workflow in an authorized GitHub runner. Do not invoke the browser harness against a mock HTML substitute and call it authentic. The runner's step conclusions, logs and sanitized JSON determine its actual result.
+
+### Remote official Demo preflight (2026-12-15)
+
+The public checksum manifest reachability probe succeeded for GF 3.1.1.1 (1094 records) and 3.1.0.4 (1093 records); the public Demo landing page returned HTTP 403. This does not establish access to a provisioned Demo. The temporary public-source workflow was removed after its observed run; evidence is Actions run 49613679428. The held vendor archive was not executed.
+
+The existing qualification workflow now includes a bounded trusted-branch push preflight for an authorized, disposable Demo only. Before configuring secrets, restrict the existing qualification environment to the dedicated lab branch. Add GFNCR_DEMO_URL (HTTPS WordPress base URL, not a login token), GFNCR_DEMO_USERNAME and GFNCR_DEMO_PASSWORD as environment secrets for a disposable authorized account; never use production credentials. Login and read-only observation of active GF/version and the native plugin upload UI are the only remote operations in the preflight. It fails on missing configuration, denied access, different-origin requests or missing expected controls. No raw page data, credentials, trace or session state are published. Success is a connectivity/capability observation, not product qualification. The existing private package path remains manual-only, subject to all previous source rights and integrity constraints. No changes to main, live WordPress, or vendor archives.

@@ -4,6 +4,9 @@ on:
   # No automatic vendor execution while the authorized source is unresolved.
   # This branch-only workflow is not dispatchable until registered on default or given a trusted branch trigger.
   workflow_dispatch:
+  # Dedicated trusted same-repository branch; no PR secret execution.
+  push:
+    branches: [lab/authentic-pr2-gf]
 
 permissions:
   contents: read
@@ -11,7 +14,7 @@ permissions:
 jobs:
   authentic-p1:
     name: WP 6.8.3 / authorized GF / native File -> Entry
-    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
     environment: gfncr-authentic-qualification
     runs-on: ubuntu-24.04
     timeout-minutes: 28
@@ -29,7 +32,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      GFNCR_SUBJECT_SHA: '523839a8192b6d257dcd169d7f6c0332e53c2c10'
+      GFNCR_SUBJECT_SHA: '24ae6fff3486d13009c8706b22755939a9e54c7b'
       GFNCR_SOURCE_REPO: 'rezahh107/Gf-Native-Crop-Rotate'
       GFNCR_GF_SHA: ${{ vars.GFNCR_GF_SHA256 }}
       GFNCR_GF_SIZE: ${{ vars.GFNCR_GF_BYTES }}
@@ -62,7 +65,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: rezahh107/Gf-Native-Crop-Rotate
-          ref: 523839a8192b6d257dcd169d7f6c0332e53c2c10
+          ref: 24ae6fff3486d13009c8706b22755939a9e54c7b
           path: subject
           persist-credentials: false
       - name: Obtain authorized vendor ZIP (no public fallback)
@@ -267,3 +270,41 @@ jobs:
             /tmp/gfncr-lab-data/ajax-ajax.json
             /tmp/gfncr-lab-data/ajax-readback.json
             /tmp/gfncr-lab-data/ajax-assertion.json
+
+  demo-preflight:
+    name: Authorized remote WordPress / GF connection
+    if: github.event_name == 'push' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
+    environment: gfncr-authentic-qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Require authorized disposable Demo access
+        env:
+          GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
+          GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
+          GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "$GFNCR_DEMO_URL" ] || [ -z "$GFNCR_DEMO_USERNAME" ] || [ -z "$GFNCR_DEMO_PASSWORD" ]; then
+            echo "BLOCKED: MISSING_DEMO_CONFIGURATION; no remote host contacted"
+            exit 1
+          fi
+      - name: Checkout trusted branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Prepare existing Playwright tooling
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --check tests/authentic-lab/demo-connect.cjs
+          npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
+      - name: Authenticate and observe active GF and native plugin upload control
+        env:
+          GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
+          GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
+          GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
+        run: node tests/authentic-lab/demo-connect.cjs
