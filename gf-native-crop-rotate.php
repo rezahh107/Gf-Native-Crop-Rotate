@@ -5,6 +5,7 @@
  * Version: 0.1.0-dev
  * Requires PHP: 8.2
  * Text Domain: gf-native-crop-rotate
+ * Domain Path: /languages
  * Update URI: https://github.com/rezahh107/Gf-Native-Crop-Rotate
  */
 
@@ -14,9 +15,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** The Gravity Forms callback is registered only once all plugins are loaded. */
 add_action( 'plugins_loaded', 'gfncr_bootstrap' );
+add_action( 'init', 'gfncr_load_textdomain' );
+
+function gfncr_load_textdomain(): void {
+    load_plugin_textdomain( 'gf-native-crop-rotate', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
+}
 
 function gfncr_bootstrap(): void {
     if ( ! class_exists( 'GFForms' ) ) {
+        add_action( 'admin_notices', 'gfncr_missing_dependency_notice' );
         return;
     }
     add_action( 'gform_field_standard_settings', 'gfncr_editor_setting', 10, 2 );
@@ -24,6 +31,14 @@ function gfncr_bootstrap(): void {
     add_filter( 'gform_field_content', 'gfncr_field_content', 10, 5 );
     add_action( 'gform_enqueue_scripts', 'gfncr_enqueue', 10, 2 );
     add_filter( 'gform_field_validation', 'gfncr_validate_field', 10, 4 );
+}
+
+/** Report a missing host only to users who can manage plugins. */
+function gfncr_missing_dependency_notice(): void {
+    if ( class_exists( 'GFForms' ) || ! current_user_can( 'activate_plugins' ) ) {
+        return;
+    }
+    echo '<div class="notice notice-warning"><p>' . esc_html__( 'GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing.', 'gf-native-crop-rotate' ) . '</p></div>';
 }
 
 /** Avoid truthy string "false" enabling a field from malformed imports. */

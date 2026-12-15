@@ -13,7 +13,9 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('GFNCR_CHROMIUM') or shutil.which('chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':390,'height':844}); page.set_content(fixture); page.add_script_tag(content=source)
     field=page.locator('#input_1_1'); marker=page.locator('[name=gfncr_confirm_1_1]'); cancel=page.locator('.gfncr-cancel')
-    def submit(): return page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+    # Observe the real guard before canceling transport at the document boundary.
+    page.evaluate("document.addEventListener('submit', e => { window.reachedSubmit = !e.defaultPrevented; e.preventDefault(); })")
+    def submit(): return page.evaluate("window.reachedSubmit=false;document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));window.reachedSubmit")
     def discard():
         assert field.evaluate('e=>e.files.length')==0 and marker.input_value()=='pending'
         assert not submit(), 'pending/failed selection must block until explicit discard'

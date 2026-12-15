@@ -19,6 +19,9 @@ $GLOBALS['hooks']=[];
 function add_action($hook,$callback,...$args) { $GLOBALS['hooks'][$hook]=$callback; }
 function add_filter($hook,$callback,...$args) { $GLOBALS['hooks'][$hook]=$callback; }
 function is_admin() { return false; }
+function plugin_basename($file) { return 'gf-native-crop-rotate/'.basename($file); }
+function load_plugin_textdomain(...$args) { $GLOBALS['textdomain_load']=$args; }
+function current_user_can($cap) { return $cap==='activate_plugins' && ($GLOBALS['can_activate_plugins']??false); }
 function wp_doing_ajax() { return false; }
 function esc_attr($s) { return htmlspecialchars((string)$s,ENT_QUOTES); }
 function esc_html__($s,$d) { return $s; }
@@ -31,8 +34,26 @@ ob_start(); require $entry; $output=ob_get_clean();
 if ($output!=='' || ($GLOBALS['hooks']['plugins_loaded']??'')!=='gfncr_bootstrap') {
     throw new RuntimeException('Unexpected bootstrap registration');
 }
-class GFForms {}
+if (($GLOBALS['hooks']['init']??'')!=='gfncr_load_textdomain') { throw new RuntimeException('Translation loader not registered on init'); }
+gfncr_load_textdomain();
+if ($GLOBALS['textdomain_load']!==['gf-native-crop-rotate',false,'gf-native-crop-rotate/languages']) { throw new RuntimeException('Translation path mismatch'); }
+// Missing host: show a useful administrator notice, never register host callbacks.
+$GLOBALS['can_activate_plugins']=true;
 gfncr_bootstrap();
+$notice=$GLOBALS['hooks']['admin_notices']??null;
+if ($notice!=='gfncr_missing_dependency_notice' || isset($GLOBALS['hooks']['gform_field_validation'])) { throw new RuntimeException('Missing GF dependency is silent or GF hooks registered prematurely'); }
+ob_start(); $notice(); $warning=ob_get_clean();
+if (!str_contains($warning,'Gravity Forms') || !str_contains($warning,'notice-warning')) { throw new RuntimeException('Missing host notice absent'); }
+$GLOBALS['can_activate_plugins']=false;
+ob_start(); $notice(); $warning=ob_get_clean();
+if ($warning!=='') { throw new RuntimeException('Dependency warning leaked to unauthorized role'); }
+$GLOBALS['can_activate_plugins']=true;
+if (!class_exists('GFForms',false)) { class GFForms {} }
+ob_start(); $notice(); $warning=ob_get_clean();
+if ($warning!=='') { throw new RuntimeException('Dependency warning remained after host became available'); }
+$GLOBALS['hooks']=[];
+gfncr_bootstrap();
+if (isset($GLOBALS['hooks']['admin_notices'])) { throw new RuntimeException('Healthy host received dependency warning'); }
 foreach (['gform_field_standard_settings','gform_editor_js','gform_field_content','gform_enqueue_scripts','gform_field_validation'] as $hook) {
     if (empty($GLOBALS['hooks'][$hook])) { throw new RuntimeException("Hook not registered: $hook"); }
 }

@@ -7,17 +7,19 @@ mkdir -p "$(dirname -- "$output")"
 output=$(CDPATH= cd -- "$(dirname -- "$output")" && pwd)/$(basename -- "$output")
 tmp=$(mktemp -d "$(dirname -- "$output")/.gfncr-package.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
-mkdir -p "$tmp/stage/gf-native-crop-rotate/assets/js"
+mkdir -p "$tmp/stage/gf-native-crop-rotate/assets/js" "$tmp/stage/gf-native-crop-rotate/languages"
 cp "$root/gf-native-crop-rotate.php" "$root/README.md" "$tmp/stage/gf-native-crop-rotate/"
 cp "$root/assets/js/handoff.js" "$tmp/stage/gf-native-crop-rotate/assets/js/"
+cp "$root/languages/gf-native-crop-rotate-fa_IR.mo" "$tmp/stage/gf-native-crop-rotate/languages/"
 export TZ=UTC
-touch -t 198001010000 "$tmp/stage/gf-native-crop-rotate/"*php "$tmp/stage/gf-native-crop-rotate/"*md "$tmp/stage/gf-native-crop-rotate/assets/js/"*
+touch -t 198001010000 "$tmp/stage/gf-native-crop-rotate/"*php "$tmp/stage/gf-native-crop-rotate/"*md "$tmp/stage/gf-native-crop-rotate/assets/js/"* "$tmp/stage/gf-native-crop-rotate/languages/"*
 (
  cd "$tmp/stage"
  zip -q -X "$tmp/package.zip" \
     gf-native-crop-rotate/gf-native-crop-rotate.php \
     gf-native-crop-rotate/README.md \
-    gf-native-crop-rotate/assets/js/handoff.js
+    gf-native-crop-rotate/assets/js/handoff.js \
+    gf-native-crop-rotate/languages/gf-native-crop-rotate-fa_IR.mo
 )
 mv -f "$tmp/package.zip" "$output"
 printf 'Created prototype development package (NOT GF-qualified): %s\n' "$output"
