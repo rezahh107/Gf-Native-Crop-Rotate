@@ -65,4 +65,26 @@ if ($validate($native,'',$form,$field)!==$native) { throw new RuntimeException('
 $_FILES=[]; $_POST=[];
 if ($validate($result,'',$form,$field)!==$result) { throw new RuntimeException('Optional empty field rejected or unrelated invalid field veto'); }
 if ($validate($result,'',$form,$multi)['is_valid']!==false) { throw new RuntimeException('Multi-file bypass'); }
+// A stale imported Perk flag can conflict even when multipleFiles is false.
+foreach (['gpfupEnable','gpfupUpgradeToMultipleFiles'] as $property) {
+    foreach ([true,1,'1','false'] as $active) {
+        $conflict=clone $field; $conflict->$property=$active;
+        $before=serialize($conflict);
+        if (gfncr_eligible($conflict)) { throw new RuntimeException("Perk conflict admitted: $property"); }
+        $html=gfncr_field_content('<input>',$conflict,'',0,5);
+        if (str_contains($html,'gfncr-editor') || !str_contains($html,'GP File Upload Pro')) { throw new RuntimeException('Conflict did not fail safely'); }
+        $GLOBALS['enqueued']=[]; gfncr_enqueue(['fields'=>[$conflict]],false);
+        if ($GLOBALS['enqueued']!==[]) { throw new RuntimeException('Conflicting field enqueued editor'); }
+        if ($validate($result,'',['id'=>5,'fields'=>[$conflict]],$conflict)['is_valid']!==false) { throw new RuntimeException('Conflict validation bypass'); }
+        if (serialize($conflict)!==$before) { throw new RuntimeException('Perk field settings mutated'); }
+        $conflict->gfncrEnabled=false;
+        if (gfncr_field_content('<input>',$conflict,'',0,5)!=='<input>' || $validate($result,'',['id'=>5],$conflict)!==$result) { throw new RuntimeException('Perk-only field changed'); }
+        $GLOBALS['enqueued']=[];gfncr_enqueue(['fields'=>[$conflict,$field]],false);
+        if ($GLOBALS['enqueued']!==['gfncr-handoff']) { throw new RuntimeException('Independent native field suppressed'); }
+    }
+    foreach ([false,0,0.0,'0','',null] as $off) {
+        $clean=clone $field; $clean->$property=$off;
+        if (!gfncr_eligible($clean)) { throw new RuntimeException('Inactive Perk flag rejected'); }
+    }
+}
 echo "Bootstrap, field-scoped eligibility, handoff marker contract PASS (stubbed host, not GF).\n";

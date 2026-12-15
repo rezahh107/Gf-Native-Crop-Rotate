@@ -31,10 +31,20 @@ function gfncr_enabled( $field ): bool {
     return is_object( $field ) && in_array( $field->gfncrEnabled ?? null, array( true, 1, '1' ), true );
 }
 
+/** Reject configured Perk conflicts even when the Perk is temporarily inactive. */
+function gfncr_perk_conflict( $field ): bool {
+    $off = array( false, 0, 0.0, '0', '', null );
+    return is_object( $field ) && (
+        ! in_array( $field->gpfupEnable ?? null, $off, true )
+        || ! in_array( $field->gpfupUpgradeToMultipleFiles ?? null, $off, true )
+    );
+}
+
 function gfncr_eligible( $field ): bool {
     return is_object( $field )
         && ( $field->type ?? null ) === 'fileupload'
-        && in_array( $field->multipleFiles ?? false, array( false, 0, '0', null ), true );
+        && in_array( $field->multipleFiles ?? false, array( false, 0, '0', null ), true )
+        && ! gfncr_perk_conflict( $field );
 }
 
 function gfncr_editor_setting( $position, $form_id ): void {
@@ -58,13 +68,15 @@ function gfncr_editor_script(): void {
         return !!field && [true, 1, '1'].includes(field.gfncrEnabled);
     }
     function gfncrIsEligible(field) {
-        return !!field && field.type === 'fileupload' && [false, 0, '0', null, undefined].includes(field.multipleFiles);
+        const off = [false, 0, '0', '', null, undefined];
+        return !!field && field.type === 'fileupload' && [false, 0, '0', null, undefined].includes(field.multipleFiles)
+            && off.includes(field.gpfupEnable) && off.includes(field.gpfupUpgradeToMultipleFiles);
     }
     function gfncrSetEnabled(input) {
         const field = GetSelectedField();
         if (input.checked && !gfncrIsEligible(field)) {
             input.checked = false;
-            window.alert(<?php echo wp_json_encode( __( 'Only native Single File Upload is supported. Turn off Multi-File first; no configuration was changed.', 'gf-native-crop-rotate' ) ); ?>);
+            window.alert(<?php echo wp_json_encode( __( 'Only native Single File Upload without GP File Upload Pro or pending Multi-File conversion is supported; no configuration was changed.', 'gf-native-crop-rotate' ) ); ?>);
             return;
         }
         SetFieldProperty('gfncrEnabled', input.checked);
@@ -76,7 +88,7 @@ function gfncr_editor_script(): void {
     gform.addFilter('gform_validation_error_form_editor', function(error, form) {
         if (error || !form || !Array.isArray(form.fields)) return error;
         if (form.fields.some(field => gfncrIsEnabled(field) && !gfncrIsEligible(field))) {
-            return <?php echo wp_json_encode( __( 'Native Crop & Rotate requires native Single File Upload. Correct the incompatible field or turn off Crop & Rotate before saving; no field settings were changed.', 'gf-native-crop-rotate' ) ); ?>;
+            return <?php echo wp_json_encode( __( 'Native Crop & Rotate requires native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Resolve the conflict or turn off Crop & Rotate before saving; no field settings were changed.', 'gf-native-crop-rotate' ) ); ?>;
         }
         return error;
     });
@@ -89,7 +101,7 @@ function gfncr_field_content( $content, $field, $value, $entry_id, $form_id ) {
         return $content;
     }
     if ( ! gfncr_eligible( $field ) ) {
-        return $content . '<p role="alert">' . esc_html__( 'Native Crop & Rotate is unavailable: this field must be native Single File Upload. Submission is blocked until the field configuration is corrected.', 'gf-native-crop-rotate' ) . '</p>';
+        return $content . '<p role="alert">' . esc_html__( 'Native Crop & Rotate is unavailable: this field must be native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Submission is blocked until the field configuration is corrected.', 'gf-native-crop-rotate' ) . '</p>';
     }
     $form = (int) $form_id;
     $id = (int) $field->id;
@@ -151,7 +163,7 @@ function gfncr_validate_field( $result, $value, $form, $field ) {
     $marker = $_POST[ 'gfncr_confirm_' . $form_id . '_' . $field_id ] ?? null;
     $confirmed = is_string( $marker ) && 'confirmed' === wp_unslash( $marker );
     if ( ! gfncr_eligible( $field ) ) {
-        $message = __( 'Native Crop & Rotate requires a native Single File Upload field.', 'gf-native-crop-rotate' );
+        $message = __( 'Native Crop & Rotate requires a native Single File Upload field without GP File Upload Pro or pending Multi-File conversion.', 'gf-native-crop-rotate' );
     } elseif ( $upload === null || ( is_array( $upload ) && ( $upload['error'] ?? null ) === UPLOAD_ERR_NO_FILE && ( $upload['name'] ?? null ) === '' ) ) {
         return $result; // Required fields and host-owned temporary uploads remain native.
     } elseif ( ! $confirmed ) {

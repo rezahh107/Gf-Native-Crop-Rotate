@@ -32,4 +32,19 @@ assert.equal(input.checked,false); assert.equal(saves.length,0); assert.equal(al
 selected={...native,multipleFiles:'0',gfncrEnabled:false};input={checked:true};sandbox.gfncrSetEnabled(input);
 assert.equal(input.checked,true);assert.equal(selected.gfncrEnabled,true);
 selected=multi;input={checked:false};sandbox.gfncrSetEnabled(input);assert.equal(selected.gfncrEnabled,false);assert.equal(selected.multipleFiles,true);
+for (const property of ['gpfupEnable','gpfupUpgradeToMultipleFiles']) {
+  for (const active of [true,1,'1','false']) {
+    const conflict={...native,[property]:active};
+    const before=JSON.stringify(conflict);
+    assert.match(filter('',{fields:[conflict]}), /GP File Upload Pro/);
+    assert.equal(JSON.stringify(conflict),before);
+    assert.equal(filter('',{fields:[{...conflict,gfncrEnabled:false},native]}),'');
+    selected={...conflict,gfncrEnabled:false}; input={checked:true};
+    const saveCount=saves.length;
+    sandbox.gfncrSetEnabled(input);
+    assert.equal(input.checked,false); assert.equal(saves.length,saveCount);
+    assert.equal(selected[property],active);
+  }
+  for (const off of [false,0,'0','',null,undefined]) assert.equal(filter('',{fields:[{...native,[property]:off}]}),'');
+}
 console.log('PASS editor opt-in, invalid save, existing error, no conversion, recovery (synthetic host)');
