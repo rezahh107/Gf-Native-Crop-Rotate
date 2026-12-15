@@ -2,7 +2,7 @@
 
 ## Current continuation — 2026-12-15 (NOT_RUN)
 
-The historical licensed-package source below is retained solely as dated evidence. It is not authorized for another run. The workflow now has no GPP checkout or public fallback; automatic vendor execution is removed while provisioning is unresolved. The current immutable subject is `24ae6fff3486d13009c8706b22755939a9e54c7b`. The existing WP/MariaDB/WP-CLI/browser setup and sanitized evidence collection are retained. The branch-only manual workflow cannot dispatch until registered on the default branch or given a trusted branch trigger; do not change that before verifying rights and environment restrictions.
+The historical licensed-package source below is retained solely as dated evidence. It is not authorized for another run. The workflow now has no GPP checkout or public fallback; automatic vendor execution is removed while provisioning is unresolved. The current immutable subject is `8435f4f4bd43bbbabf076b532d0f31c8eb01cb1f`. The existing WP/MariaDB/WP-CLI/browser setup and sanitized evidence collection are retained. The branch-only manual workflow cannot dispatch until registered on the default branch or given a trusted branch trigger; do not change that before verifying rights and environment restrictions.
 
 The Owner reconfirmed laboratory use of the historical archive on 2026-12-15. Actual byte inspection matched its recorded SHA-256 and ZIP structure, but confirmed modified license-response handling and an alternate management endpoint in the vendor entrypoint. This is a technical integrity issue independent of Owner permission. Do not execute the modified archive or expose it. The hold and hash rejection remain effective. No vendor code has been modified.
 
