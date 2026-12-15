@@ -1,23 +1,18 @@
 name: GFNCR Authentic P1 Qualification (trusted fixed subject)
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/gfncr-authentic-p1.yml'
-      - 'tests/authentic-lab/**'
-  # Deliberately no pull_request_target, workflow_run or public package dispatch.
+  # No automatic vendor execution while the authorized source is unresolved.
+  # This branch-only workflow is not dispatchable until registered on default or given a trusted branch trigger.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   authentic-p1:
-    name: WP 6.8.3 / GF 3.1.1.1 / native File -> Entry
-    if: >-
-      github.event.pull_request.head.repo.full_name == 'rezahh107/Gf-Native-Crop-Rotate' &&
-      github.event.pull_request.head.ref == 'lab/authentic-pr2-gf' &&
-      github.event.pull_request.base.ref == 'main'
+    name: WP 6.8.3 / authorized GF / native File -> Entry
+    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
+    environment: gfncr-authentic-qualification
     runs-on: ubuntu-24.04
     timeout-minutes: 28
     services:
@@ -34,13 +29,13 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      GFNCR_SUBJECT_SHA: '93739dbfa1efc7999bbbd7d063147d3ced3775fe'
+      GFNCR_SUBJECT_SHA: '4d14934c308398f6e6b25bef4e9095b0d060ba6d'
       GFNCR_SOURCE_REPO: 'rezahh107/Gf-Native-Crop-Rotate'
-      GFNCR_GPP_SOURCE_SHA: '34fe6da2bde580869d357ddab82b13fbec6bb846'
-      GFNCR_GF_SHA: '542f56ae0747f3661d1474996527298027db3fb8ed3e6469a6391aaabf61069b'
-      GFNCR_GF_SIZE: '5300290'
+      GFNCR_GF_SHA: ${{ vars.GFNCR_GF_SHA256 }}
+      GFNCR_GF_SIZE: ${{ vars.GFNCR_GF_BYTES }}
       GFNCR_WP_VERSION: '6.8.3'
-      GFNCR_GF_VERSION: '3.1.1.1'
+      GFNCR_GF_VERSION: ${{ vars.GFNCR_GF_VERSION }}
+      GFNCR_GF_ARCHIVE: /tmp/gfncr-authorized-gf.zip
       GFNCR_LAB_DIR: /tmp/gfncr-lab-data
       GFNCR_WP_DIR: /tmp/gfncr-wordpress
       GFNCR_WP_CLI: /tmp/gfncr-wp-cli.phar
@@ -50,13 +45,13 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - name: Fail closed on lab identity and source policy
         shell: bash
         run: |
           set -Eeuo pipefail
           test "$GITHUB_REPOSITORY" = "$GFNCR_SOURCE_REPO"
-          test "$(git rev-parse HEAD)" = '${{ github.event.pull_request.head.sha }}'
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
           test -f tests/authentic-lab/browser.cjs
           ! git ls-files | grep -Ei '(gravityforms.*\.zip|file-upload-pro.*\.zip)'
           ! grep -R -E '(drive\.usercontent\.google\.com|drive\.google\.com/file)' \
@@ -67,18 +62,67 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: rezahh107/Gf-Native-Crop-Rotate
-          ref: 93739dbfa1efc7999bbbd7d063147d3ced3775fe
+          ref: 4d14934c308398f6e6b25bef4e9095b0d060ba6d
           path: subject
           persist-credentials: false
-      - name: Checkout already-existing Owner-authorized package source (no extra copy in this repo)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: rezahh107/Gravity-Presentation-Profiles
-          ref: 34fe6da2bde580869d357ddab82b13fbec6bb846
-          path: existing-package-source
-          sparse-checkout: tests/fixtures/wu21-packages
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      - name: Obtain authorized vendor ZIP (no public fallback)
+        env:
+          GFNCR_GF_ZIP_URL: ${{ secrets.GFNCR_GF_ZIP_URL }}
+          GFNCR_GF_SOURCE_HOST: ${{ vars.GFNCR_GF_SOURCE_HOST }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          # No credentials or proprietary bytes enter the workspace, log or cache.
+          python3 - <<'PY'
+          import os, re, urllib.parse
+          url = os.environ.get('GFNCR_GF_ZIP_URL', '')
+          host = os.environ.get('GFNCR_GF_SOURCE_HOST', '')
+          try:
+              parsed = urllib.parse.urlsplit(url)
+              valid = (bool(host) and parsed.scheme == 'https' and parsed.hostname == host
+                       and parsed.port in (None, 443) and parsed.username is None and parsed.password is None
+                       and not parsed.fragment and not any(ord(c) < 33 for c in url))
+          except ValueError:
+              valid = False
+          if not valid:
+              raise SystemExit('Authorized direct HTTPS package source is missing or invalid')
+          if not re.fullmatch(r'[0-9a-f]{64}', os.environ.get('GFNCR_GF_SHA', '')):
+              raise SystemExit('Expected SHA-256 missing')
+          if os.environ['GFNCR_GF_SHA'] == '542f56ae0747f3661d1474996527298027db3fb8ed3e6469a6391aaabf61069b':
+              raise SystemExit('Historical package is held pending source qualification')
+          if not re.fullmatch(r'[1-9][0-9]{0,7}', os.environ.get('GFNCR_GF_SIZE', '')):
+              raise SystemExit('Expected package size missing or invalid')
+          if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,3}', os.environ.get('GFNCR_GF_VERSION', '')):
+              raise SystemExit('Expected version missing or invalid')
+          PY
+          rm -f -- "$GFNCR_GF_ARCHIVE"
+          trap 'rm -f -- "$GFNCR_GF_ARCHIVE"' ERR
+          status=$(curl --silent --fail --proto '=https' --max-time 120 --max-filesize "$GFNCR_GF_SIZE" \
+            --output "$GFNCR_GF_ARCHIVE" --write-out '%{http_code}' --url "$GFNCR_GF_ZIP_URL" 2>/dev/null) || {
+              echo 'Authorized package download failed' >&2; exit 1;
+          }
+          test "$status" = 200
+          test "$(stat -c '%s' "$GFNCR_GF_ARCHIVE")" = "$GFNCR_GF_SIZE"
+          printf '%s  %s\n' "$GFNCR_GF_SHA" "$GFNCR_GF_ARCHIVE" | sha256sum -c -
+          python3 - <<'PY'
+          import os, stat, zipfile
+          with zipfile.ZipFile(os.environ['GFNCR_GF_ARCHIVE']) as archive:
+              names = set()
+              for item in archive.infolist():
+                  name = item.filename
+                  parts = name.rstrip('/').split('/')
+                  kind = stat.S_IFMT(item.external_attr >> 16)
+                  if (not parts or parts[0] != 'gravityforms' or any(p in ('', '.', '..') for p in parts)
+                          or '\\' in name or kind not in (0, stat.S_IFREG, stat.S_IFDIR)
+                          or name in names):
+                      raise SystemExit('Unexpected vendor archive structure')
+                  names.add(name)
+              if 'gravityforms/gravityforms.php' not in names:
+                  raise SystemExit('Gravity Forms entrypoint missing')
+          PY
+          unzip -tq "$GFNCR_GF_ARCHIVE" >/dev/null
+          echo 'AUTHORIZED_PACKAGE_BYTES_MATCH'
       - name: Install exact PHP 8.2
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
         with:
@@ -90,9 +134,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$(git -C subject rev-parse HEAD)" = "$GFNCR_SUBJECT_SHA"
-          test "$(git -C existing-package-source rev-parse HEAD)" = "$GFNCR_GPP_SOURCE_SHA"
           php -r 'exit( PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1 );'
-          vendor="existing-package-source/tests/fixtures/wu21-packages/gravityforms-3.1.1.1-owner-supplied-source-package.zip"
+          vendor="$GFNCR_GF_ARCHIVE"
           test "$(stat -c '%s' "$vendor")" = "$GFNCR_GF_SIZE"
           printf '%s  %s\n' "$GFNCR_GF_SHA" "$vendor" | sha256sum -c -
           unzip -tq "$vendor" >/dev/null
@@ -107,9 +150,10 @@ jobs:
           node --check tests/authentic-lab/assert.cjs
           node --check tests/authentic-lab/ajax.cjs
           node --check tests/authentic-lab/ajax-assert.cjs
+          node tests/authentic-lab/ajax-oracle-check.cjs
           python3 -m py_compile tests/authentic-lab/image.py
-          printf '{"subject_sha":"%s","source_repo_sha":"%s","vendor_sha256":"%s","plugin_zip_sha256":"%s","source":"existing_GPP_repository","php":"%s"}\n' \
-            "$GFNCR_SUBJECT_SHA" "$GFNCR_GPP_SOURCE_SHA" "$GFNCR_GF_SHA" \
+          printf '{"subject_sha":"%s","vendor_version":"%s","vendor_sha256":"%s","plugin_zip_sha256":"%s","source":"authorized_direct_https","php":"%s"}\n' \
+            "$GFNCR_SUBJECT_SHA" "$GFNCR_GF_VERSION" "$GFNCR_GF_SHA" \
             "$(sha256sum "$GFNCR_PACKAGE" | cut -d' ' -f1)" "$(php -r 'echo PHP_VERSION;')" \
             > "$GFNCR_LAB_DIR/identity.json"
           echo 'EXACT_INPUTS_VERIFIED'
@@ -137,11 +181,11 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          vendor="existing-package-source/tests/fixtures/wu21-packages/gravityforms-3.1.1.1-owner-supplied-source-package.zip"
+          vendor="$GFNCR_GF_ARCHIVE"
           unzip -q "$vendor" -d "$GFNCR_WP_DIR/wp-content/plugins/"
           unzip -q "$GFNCR_PACKAGE" -d "$GFNCR_WP_DIR/wp-content/plugins/"
           test -f "$GFNCR_WP_DIR/wp-content/plugins/gravityforms/gravityforms.php"
-          grep -q 'Version: 3\.1\.1\.1' "$GFNCR_WP_DIR/wp-content/plugins/gravityforms/gravityforms.php"
+          rm -f -- "$vendor"
           php "$GFNCR_WP_CLI" plugin activate gravityforms gf-native-crop-rotate --path="$GFNCR_WP_DIR"
           test "$(php "$GFNCR_WP_CLI" plugin get gravityforms --field=version --path="$GFNCR_WP_DIR")" = "$GFNCR_GF_VERSION"
           test "$(php "$GFNCR_WP_CLI" plugin get gf-native-crop-rotate --field=version --path="$GFNCR_WP_DIR")" = '0.1.0-dev'
@@ -200,6 +244,9 @@ jobs:
           php "$GFNCR_WP_CLI" --path="$GFNCR_WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/authentic-lab/ajax-readback.php" --use-include
           node tests/authentic-lab/ajax-assert.cjs
           test -s "$GFNCR_LAB_DIR/ajax-assertion.json"
+      - name: Remove vendor ZIP even on setup failure
+        if: always()
+        run: rm -f -- "$GFNCR_GF_ARCHIVE"
       - name: Upload sanitized evidence only (no vendor package/media)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

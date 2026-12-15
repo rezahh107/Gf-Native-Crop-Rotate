@@ -12,7 +12,7 @@ const subjectSha=process.env.GFNCR_SUBJECT_SHA;
 const url='http://127.0.0.1:8080';
 const browserArgs={headless:true,args:['--no-sandbox']};
 
-async function exercise(browser,mode,pagePath,expectedMethod){
+async function exercise(browser,mode,pagePath,expectedMethod,cropPercent,expectedDims){
   assert.ok(pagePath && typeof pagePath==='string','Missing real Ajax page');
   const page=await browser.newPage({viewport:{width:1280,height:850}});
   const requests=[],problems=[];
@@ -38,7 +38,7 @@ async function exercise(browser,mode,pagePath,expectedMethod){
     await page.locator(input).setInputFiles(original);
     await page.waitForFunction(()=>{const ed=document.querySelector('.gfncr-editor');return ed&&!ed.querySelector('.gfncr-controls').hidden;},null,{timeout:10000});
     assert.equal(await page.locator(input).evaluate(e=>e.files.length),0,'Original remains in the native input');
-    await page.locator('.gfncr-crop').fill('50');
+    await page.locator('.gfncr-crop').fill(String(cropPercent));
     await page.locator('.gfncr-rotate').click();
     await page.locator('.gfncr-confirm').click();
     await page.waitForFunction(()=>document.querySelector('.gfncr-editor input[type="hidden"]')?.value==='confirmed',null,{timeout:10000});
@@ -54,7 +54,7 @@ async function exercise(browser,mode,pagePath,expectedMethod){
         input_name:form.querySelector('input[type=file]').files[0]?.name};
       bitmap.close();return result;
     },form);
-    assert.deepEqual([evidence.edited.width,evidence.edited.height],[100,200]);
+    assert.deepEqual([evidence.edited.width,evidence.edited.height],expectedDims);
     assert.equal(evidence.edited.mime,'image/png');
     assert.equal(evidence.edited.marker,'confirmed');
     assert.equal(evidence.edited.input_name,evidence.edited.name);
@@ -62,6 +62,9 @@ async function exercise(browser,mode,pagePath,expectedMethod){
     await page.locator('#gform_submit_button_'+fixture.form_id).click();
     await page.locator('#gform_confirmation_message_'+fixture.form_id).waitFor({timeout:18000});
     evidence.confirmation_visible=true;
+    evidence.receipt=JSON.parse(fs.readFileSync(path.join(root,'after-submission.json'),'utf8'));
+    assert.equal(evidence.receipt.form_id,fixture.form_id);
+    assert.equal(evidence.receipt.field_1_nonempty,true);
     assert.ok(requests.some(x=>x.method==='POST'),'No HTTP POST observed for '+mode);
     evidence.passed=true;
     console.log('REAL_GF_AJAX_BROWSER_PASS',JSON.stringify({
@@ -81,7 +84,7 @@ async function exercise(browser,mode,pagePath,expectedMethod){
 (async()=>{
  const browser=await chromium.launch(browserArgs);
  try{
-   await exercise(browser,'iframe',fixture.legacy_url_path,'iframe');
-   await exercise(browser,'ajax',fixture.modern_url_path,'ajax');
+   await exercise(browser,'iframe',fixture.legacy_url_path,'iframe',60,[120,240]);
+   await exercise(browser,'ajax',fixture.modern_url_path,'ajax',70,[140,280]);
  }finally{await browser.close();}
 })().catch(e=>{console.error('GF_REAL_AJAX_QUALIFICATION_INCOMPLETE',String(e.message).slice(0,200));process.exitCode=1;});

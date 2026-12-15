@@ -1,5 +1,15 @@
 # Authentic Gravity Forms P1 laboratory (separate from PR #2)
 
+## Current continuation — 2026-12-15 (NOT_RUN)
+
+The historical licensed-package source below is retained solely as dated evidence. It is not authorized for another run. The workflow now has no GPP checkout or public fallback; automatic vendor execution is removed while provisioning is unresolved. The current immutable subject is `4d14934c308398f6e6b25bef4e9095b0d060ba6d`. The existing WP/MariaDB/WP-CLI/browser setup and sanitized evidence collection are retained. The branch-only manual workflow cannot dispatch until registered on the default branch or given a trusted branch trigger; do not change that before verifying rights and environment restrictions.
+
+A clean, authorized Gravity Forms ZIP must be delivered through a direct HTTPS endpoint restricted to the approved archive. Before enabling the workflow, establish source/license rights, inspect the actual package and expected version/size/SHA-256, trusted exact lab and subject revisions, and configure the existing-repository environment `gfncr-authentic-qualification` restricted to the lab branch (no untrusted PR or fork code). The URL belongs only in environment secret `GFNCR_GF_ZIP_URL`; environment variables `GFNCR_GF_SOURCE_HOST`, `GFNCR_GF_VERSION`, `GFNCR_GF_BYTES`, `GFNCR_GF_SHA256` identify the authorized input. The workflow rejects missing or mismatched inputs and redirects; it never includes licensed bytes in artifacts. A private endpoint is not itself proof of licensing. No source, secret, environment or trigger has been activated by this change.
+
+The three modes now use 50/60/70% crop respectively and 90-degree rotation. The standard readback and each Ajax confirmation receipt bind Entry IDs to different edited hashes, dimensions and incoming native upload observations. Run `node tests/authentic-lab/ajax-oracle-check.cjs` for independent synthetic evidence controls; these do not prove actual GF submissions. Historical exact-run evidence below remains valid only within its original conditions.
+
+## Historical laboratory design and evidence
+
 **Scope:** This is a bounded CI integration harness, independent of the product in Draft PR #2. The **standard postback** proof succeeded on lab commit `2e2c2a034b65a09d118487e3384f08846b09e014` in [Actions run 43020195608](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/43020195608). Later tests are qualified only if their own run/Head succeeds.
 
 ## Source and trust boundary
