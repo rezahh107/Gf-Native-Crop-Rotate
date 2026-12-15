@@ -9,7 +9,7 @@ require dirname( __DIR__ ) . '/gf-native-crop-rotate.php';
 $field = (object) array( 'id' => 3, 'type' => 'fileupload', 'multipleFiles' => false,
     'gfncrEnabled' => ! isset( $_GET['off'] ), 'failed_validation' => isset( $_GET['native_error'] ),
     'validation_message' => isset( $_GET['native_error'] ) ? 'native failure' : '' );
-$result = gfncr_validate( array( 'is_valid' => ! $field->failed_validation, 'form' => array( 'id' => 5, 'fields' => array( $field ) ) ) );
+$result = gfncr_validate_field( array( 'is_valid' => ! $field->failed_validation, 'message' => $field->validation_message ), '', array( 'id' => 5, 'fields' => array( $field ) ), $field );
 header( 'Content-Type: application/json' );
-echo json_encode( array( 'valid' => $result['is_valid'], 'message' => $field->validation_message,
+echo json_encode( array( 'valid' => $result['is_valid'], 'message' => $result['message'],
     'actual_upload' => is_string( $_FILES['input_3']['tmp_name'] ?? null ) && is_uploaded_file( $_FILES['input_3']['tmp_name'] ) ) );

@@ -222,6 +222,8 @@
     }
     function guard(event) {
       if (!current()) { dispose(); return; }
+      // GF owns conditional visibility and disables hidden inputs. Do not veto unrelated fields/pages.
+      if (input.matches(':disabled') || field.closest('[data-conditional-logic="hidden"]')) return;
       if (!blocksSubmission()) return;
       event.preventDefault();
       event.stopImmediatePropagation();

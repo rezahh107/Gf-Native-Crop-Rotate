@@ -18,6 +18,14 @@ with sync_playwright() as p:
         page.wait_for_function("!document.querySelector('.gfncr-controls').hidden")
     def submit(): return page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
     select(); assert not submit(), 'active pending field must block'
+    page.evaluate("document.querySelector('.gfncr-editor').closest('.gfield').setAttribute('data-conditional-logic','hidden')")
+    assert submit(), 'conditionally hidden pending field vetoed submission'
+    page.evaluate("document.querySelector('.gfncr-editor').closest('.gfield').setAttribute('data-conditional-logic','visible')")
+    assert not submit(), 'visible pending field bypassed confirmation'
+    page.evaluate("document.querySelector('#input_1_1').disabled=true")
+    assert submit(), 'host-disabled input vetoed submission'
+    page.evaluate("document.querySelector('#input_1_1').disabled=false")
+    assert not submit(), 'reenabled pending input bypassed confirmation' 
     page.evaluate("document.querySelector('.gfncr-editor').closest('.gfield').remove();document.dispatchEvent(new CustomEvent('gform/post_render'))")
     assert submit(), 'removed pending field still blocks live form'
     page.evaluate("document.querySelector('form').insertAdjacentHTML('afterbegin',window.fieldMarkup);document.dispatchEvent(new CustomEvent('gform/post_render'))")
@@ -36,5 +44,5 @@ with sync_playwright() as p:
     select(); assert not submit(), 'replacement input pending must block'
     page.locator('.gfncr-confirm').click();page.wait_for_function("document.querySelector('[name=gfncr_confirm_1_1]').value==='confirmed'")
     assert submit(), 'confirmed replacement input should allow submit'
-    print('PASS detached pending, replacement pending/confirmed, retired async decode, input-only replacement', browser.version)
+    print('PASS conditional visibility, host disabled, detached pending, replacement pending/confirmed, retired async decode, input-only replacement', browser.version)
     browser.close()

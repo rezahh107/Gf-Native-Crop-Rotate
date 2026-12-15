@@ -33,7 +33,7 @@ if ($output!=='' || ($GLOBALS['hooks']['plugins_loaded']??'')!=='gfncr_bootstrap
 }
 class GFForms {}
 gfncr_bootstrap();
-foreach (['gform_field_standard_settings','gform_editor_js','gform_field_content','gform_enqueue_scripts','gform_validation'] as $hook) {
+foreach (['gform_field_standard_settings','gform_editor_js','gform_field_content','gform_enqueue_scripts','gform_field_validation'] as $hook) {
     if (empty($GLOBALS['hooks'][$hook])) { throw new RuntimeException("Hook not registered: $hook"); }
 }
 $field=(object)['id'=>3,'type'=>'fileupload','multipleFiles'=>false,'gfncrEnabled'=>true];
@@ -52,16 +52,17 @@ gfncr_enqueue(['fields'=>[$field]],false);
 if ($GLOBALS['enqueued']!==['gfncr-handoff']) { throw new RuntimeException('Eligible asset not enqueued'); }
 
 $_FILES=['input_3'=>['name'=>'original.png']]; $_POST=[];
-$result=['is_valid'=>true,'form'=>['id'=>5,'fields'=>[$field]]];
-$rejected=gfncr_validate($result);
-if ($rejected['is_valid']!==false || !$field->failed_validation) { throw new RuntimeException('Raw original not rejected'); }
-$field->failed_validation=false;
+$form=['id'=>5,'fields'=>[$field,$disabled,$multi]];
+$result=['is_valid'=>true,'message'=>''];
+$validate=$GLOBALS['hooks']['gform_field_validation'];
+if (isset($GLOBALS['hooks']['gform_validation'])) { throw new RuntimeException('Unexpected whole-form validation veto'); }
+if ($validate($result,'',$form,$field)['is_valid']!==false) { throw new RuntimeException('Raw original not rejected'); }
 $_POST=['gfncr_confirm_5_3'=>'confirmed'];
-if (gfncr_validate($result)['is_valid']!==false) { throw new RuntimeException('Fake upload accepted by marker alone'); }
+if ($validate($result,'',$form,$field)['is_valid']!==false) { throw new RuntimeException('Fake upload accepted by marker alone'); }
+if ($validate($result,'',$form,$disabled)!==$result) { throw new RuntimeException('Opt-out validation drift'); }
+$native=['is_valid'=>false,'message'=>'native error'];
+if ($validate($native,'',$form,$field)!==$native) { throw new RuntimeException('Native error overridden'); }
 $_FILES=[]; $_POST=[];
-if (gfncr_validate($result)['is_valid']!==true) { throw new RuntimeException('Optional empty field rejected'); }
-$result['form']['fields']=[$multi];
-if (gfncr_validate($result)['is_valid']!==false) { throw new RuntimeException('Multi-file bypass'); }
-$result['form']['fields']=[$disabled];
-if (gfncr_validate($result)['is_valid']!==true) { throw new RuntimeException('Opt-out validation drift'); }
-echo "Bootstrap, eligibility, handoff marker contract PASS (stubbed host, not GF).\n";
+if ($validate($result,'',$form,$field)!==$result) { throw new RuntimeException('Optional empty field rejected or unrelated invalid field veto'); }
+if ($validate($result,'',$form,$multi)['is_valid']!==false) { throw new RuntimeException('Multi-file bypass'); }
+echo "Bootstrap, field-scoped eligibility, handoff marker contract PASS (stubbed host, not GF).\n";
