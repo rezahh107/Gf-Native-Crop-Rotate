@@ -230,6 +230,16 @@
       message(labelText('Confirm the image crop before continuing.', 'پیش از ادامه، برش تصویر را تأیید کنید.'));
     }
     form.addEventListener('submit', guard, {capture: true, signal: lifetime.signal});
+    form.addEventListener('reset', event => {
+      const gen = state.generation;
+      // Native reset is cancellable; wait until dispatch/default action completes.
+      setTimeout(() => {
+        if (event.defaultPrevented || lifetime.signal.aborted || gen !== state.generation) return;
+        if (!current()) { dispose(); return; }
+        cleanup();
+        message(labelText('Choose an image to edit.', 'تصویری برای ویرایش انتخاب کنید.'));
+      }, 0);
+    }, {signal: lifetime.signal});
     form.addEventListener('click', (event) => {
       if (event.target.closest('button[type="submit"], input[type="submit"]')) guard(event);
     }, {capture: true, signal: lifetime.signal});
