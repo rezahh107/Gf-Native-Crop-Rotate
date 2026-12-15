@@ -47,7 +47,7 @@ with TemporaryDirectory() as tmp:
         print('BROWSER CONFIRM PASS',values)
         page.locator('#input_1_1').set_input_files(str(original))
         page.wait_for_function("!document.querySelector('.gfncr-controls').hidden")
-        assert page.locator('input[name="gfncr_confirm_1_1"]').input_value() == '', 'old confirmation survived reselection'
+        assert page.locator('input[name="gfncr_confirm_1_1"]').input_value() == 'pending', 'old confirmation survived reselection'
         assert page.locator('#input_1_1').evaluate('(i)=>i.files.length') == 0, 'old edited file survived reselection'
         page.locator('.gfncr-cancel').click()
         assert page.locator('#input_1_1').evaluate('(i)=>i.files.length') == 0

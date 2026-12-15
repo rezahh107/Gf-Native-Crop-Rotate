@@ -164,6 +164,9 @@ function gfncr_validate_field( $result, $value, $form, $field ) {
     $confirmed = is_string( $marker ) && 'confirmed' === wp_unslash( $marker );
     if ( ! gfncr_eligible( $field ) ) {
         $message = __( 'Native Crop & Rotate requires a native Single File Upload field without GP File Upload Pro or pending Multi-File conversion.', 'gf-native-crop-rotate' );
+    } elseif ( is_string( $marker ) && 'pending' === wp_unslash( $marker ) ) {
+        // A selected image was removed from FileList for editing; do not silently treat it as untouched.
+        $message = __( 'Confirm the edited image before submitting again.', 'gf-native-crop-rotate' );
     } elseif ( $upload === null || ( is_array( $upload ) && ( $upload['error'] ?? null ) === UPLOAD_ERR_NO_FILE && ( $upload['name'] ?? null ) === '' ) ) {
         return $result; // Required fields and host-owned temporary uploads remain native.
     } elseif ( ! $confirmed ) {

@@ -31,6 +31,14 @@ try:
     assert post('real.png',png,field='input_3[]')['valid'] is False
     assert post('',b'',None)['valid'] is True
     assert post(marker=None)['valid'] is True
+    # A pending edit has already cleared the native FileList. Do not silently accept it as optional empty.
+    assert post(marker='pending')['valid'] is False, 'pending empty upload silently accepted'
+    assert post('',b'',marker='pending')['valid'] is False
+    assert post('real.png',png,marker='pending')['valid'] is False
+    assert post(marker='pending',query='?off=1')['valid'] is True
+    assert post(marker='pending',query='?native_error=1')['message']=='native failure'
+    # A confirmed or untouched retry may have a host-owned temporary file; do not require a second upload.
+    assert post(marker='confirmed')['valid'] is True
     assert post('fake.png',b'text',query='?off=1')['valid'] is True
     assert post('fake.png',b'text',query='?native_error=1')['message']=='native failure'
     print('PASS missing marker, malformed array, empty optional, opt-out, native error preservation')

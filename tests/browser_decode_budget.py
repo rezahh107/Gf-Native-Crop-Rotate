@@ -43,7 +43,7 @@ with sync_playwright() as p:
         field.set_input_files({'name':name, 'mimeType':mime, 'buffer':data})
         page.wait_for_function("document.querySelector('.gfncr-status').textContent.includes('Could not open')")
         assert page.evaluate('decodeCalls') == 0, name
-        assert field.evaluate('(i)=>i.files.length') == 0 and marker.input_value() == '', name
+        assert field.evaluate('(i)=>i.files.length') == 0 and marker.input_value() == 'pending', name
         assert not page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))"), name
         print('PREDECODE REJECT', name)
     for fmt, mime, name in [('PNG','image/png','good.png'), ('JPEG','image/jpeg','good.jpg')]:

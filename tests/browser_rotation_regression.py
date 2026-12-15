@@ -151,7 +151,7 @@ def main():
                 after_cancel=snapshot(page,'B-reselect-after-cancel')
                 assert after_cancel['inlineTransform']=='scale(0.9)',after_cancel
                 assert page.locator('#input_1_1').evaluate('(el)=>el.files.length')==0
-                assert page.locator('[name=gfncr_confirm_1_1]').input_value()==''
+                assert page.locator('[name=gfncr_confirm_1_1]').input_value()=='pending'
                 print('CANCEL RESELECT + LAYOUT TRANSFORM PASS',flush=True)
                 # Unsupported input must be cleared and deny submission.
                 invalid=Path(tmp)/'unsupported.txt';invalid.write_text('unsupported')
@@ -160,7 +160,7 @@ def main():
                 assert 'Only JPG/PNG' in page.locator('.gfncr-status').inner_text()
                 assert page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))") is False
                 select(page,b,240,160)
-                assert page.locator('[name=gfncr_confirm_1_1]').input_value()==''
+                assert page.locator('[name=gfncr_confirm_1_1]').input_value()=='pending'
                 print('UNSUPPORTED + RETRY FAIL-CLOSED PASS',flush=True)
                 # Decode error, no original-file fallback; successful subsequent retry.
                 page.evaluate('''() => {
@@ -170,7 +170,7 @@ def main():
                 page.locator('#input_1_1').set_input_files(str(a))
                 page.wait_for_function("document.querySelector('.gfncr-status').textContent.includes('Could not open')")
                 assert page.locator('#input_1_1').evaluate('(i)=>i.files.length') == 0
-                assert page.locator('[name=gfncr_confirm_1_1]').input_value() == ''
+                assert page.locator('[name=gfncr_confirm_1_1]').input_value() == 'pending'
                 assert page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))") is False
                 page.evaluate('() => {window.createImageBitmap=window.__originalBitmap;}')
                 select(page,b,240,160)
@@ -183,7 +183,7 @@ def main():
                 page.locator('.gfncr-confirm').click()
                 page.wait_for_function("document.querySelector('.gfncr-status').textContent.includes('could not be handed')")
                 assert page.locator('#input_1_1').evaluate('(i)=>i.files.length') == 0
-                assert page.locator('[name=gfncr_confirm_1_1]').input_value() == ''
+                assert page.locator('[name=gfncr_confirm_1_1]').input_value() == 'pending'
                 assert page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))") is False
                 page.evaluate('() => {HTMLCanvasElement.prototype.toBlob=window.__originalToBlob;}')
                 select(page,b,240,160)

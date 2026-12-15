@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const controllers = new Map();
+  const registeredSubmissionUtils = new WeakSet();
 
   // Conservative provisional decoder budget, not an output optimization target.
   const MAX_EDGE = 6000;
@@ -85,7 +86,7 @@
       controllers.delete(editor);
       if (editor.isConnected) editor.replaceWith(initialEditor);
     }
-    controllers.set(editor, { current, dispose });
+    controllers.set(editor, { form, current, dispose, requireConfirmation });
 
     // Native range controls are keyboard/touch operable; crop coordinates refer to the displayed orientation.
     const fa = /^fa(?:-|$)/i.test(document.documentElement.lang);
@@ -224,14 +225,18 @@
       // Optional, untouched field is allowed; file selected or pending requires a confirmed edited File.
       return !!(state.source || state.busy || state.failed || input.files.length) && !ready();
     }
-    function guard(event) {
-      if (!current()) { dispose(); return; }
+    function requireConfirmation() {
+      if (!current()) { dispose(); return false; }
       // GF owns conditional visibility and disables hidden inputs. Do not veto unrelated fields/pages.
-      if (input.matches(':disabled') || field.closest('[data-conditional-logic="hidden"]')) return;
-      if (!blocksSubmission()) return;
+      if (input.matches(':disabled') || field.closest('[data-conditional-logic="hidden"]')) return false;
+      if (!blocksSubmission()) return false;
+      message(labelText('Confirm the image crop before continuing.', 'پیش از ادامه، برش تصویر را تأیید کنید.'));
+      return true;
+    }
+    function guard(event) {
+      if (!requireConfirmation()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      message(labelText('Confirm the image crop before continuing.', 'پیش از ادامه، برش تصویر را تأیید کنید.'));
     }
     form.addEventListener('submit', guard, {capture: true, signal: lifetime.signal});
     form.addEventListener('reset', event => {
@@ -254,6 +259,7 @@
       cleanup();
       if (!picked) { message(labelText('Choose an image to edit.', 'تصویری برای ویرایش انتخاب کنید.')); return; }
       state.source = picked; // Retained only in browser memory, never in the native input.
+      marker.value = 'pending'; // Distinguish an in-progress edit from an untouched optional field at the server.
       cancel.hidden = false;
       const gen = state.generation;
       if (!['image/png', 'image/jpeg'].includes(picked.type) || picked.size > 12 * 1024 * 1024) {
@@ -314,7 +320,7 @@
       state.busy = true;
       confirm.disabled = true;
       const gen = state.generation;
-      marker.value = '';
+      marker.value = 'pending';
       message(labelText('Exporting edited image…', 'در حال آماده‌سازی تصویر نهایی…'));
       try {
         const bitmap = state.bitmap;
@@ -380,6 +386,7 @@
         if (gen !== state.generation) return;
         cleanup();
         state.failed = true;
+        marker.value = 'pending';
         cancel.hidden = false;
         message(labelText('Edited file could not be handed to the native upload input. Please select again.', 'تحویل تصویر ویرایش‌شده به فیلد بارگذاری انجام نشد. دوباره تصویر را انتخاب کنید.'));
       } finally {
@@ -388,7 +395,23 @@
     });
   }
 
+  // GF 2.9+ can submit directly through its native API without a DOM submit/click event.
+  // Use the supported pre-submission filter; the older DOM guards remain as a fallback.
+  function registerNativeSubmissionGuard() {
+    const utils = window.gform && window.gform.utils;
+    if (!utils || typeof utils.addAsyncFilter !== 'function' || registeredSubmissionUtils.has(utils)) return;
+    utils.addAsyncFilter('gform/submission/pre_submission', async data => {
+      if (!data || data.abort || !['submit', 'next', 'save-continue'].includes(data.submissionType)) return data;
+      for (const controller of controllers.values()) {
+        if (controller.form === data.form && controller.requireConfirmation()) data.abort = true;
+      }
+      return data;
+    });
+    registeredSubmissionUtils.add(utils);
+  }
+  document.addEventListener('gform/theme/scripts_loaded', registerNativeSubmissionGuard);
   function scan() {
+    registerNativeSubmissionGuard();
     for (const controller of controllers.values()) {
       if (!controller.current()) controller.dispose();
     }

@@ -15,7 +15,7 @@ with sync_playwright() as p:
     field=page.locator('#input_1_1'); marker=page.locator('[name=gfncr_confirm_1_1]'); cancel=page.locator('.gfncr-cancel')
     def submit(): return page.evaluate("document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
     def discard():
-        assert field.evaluate('e=>e.files.length')==0 and marker.input_value()==''
+        assert field.evaluate('e=>e.files.length')==0 and marker.input_value()=='pending'
         assert not submit(), 'pending/failed selection must block until explicit discard'
         assert cancel.is_visible(), 'no usable cancel action for pending/failed selection'
         cancel.click()

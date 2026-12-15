@@ -44,7 +44,7 @@ For a future **authentic integration environment**, separately obtain authorized
 
 ## Next verification boundary (not done)
 
-The client respects host-disabled inputs and explicit conditional-hidden ancestors; an active pending field still blocks submission. Pending decode and rejected selections can be explicitly discarded without restoring original bytes; an optional empty field remains native. An uncancelled native form reset discards the pending/confirmed edit and invalidates delayed decode without affecting other forms. Controllers are retired on render replacement, aborting stale listeners and async completions; the isolated rerender regression does not establish genuine GF lifecycle compatibility.
+The client respects host-disabled inputs and explicit conditional-hidden ancestors; an active pending field still blocks submission. The supported GF 2.9+ `gform/submission/pre_submission` filter supplements the DOM fallback for native API submission. A selected or failed edit carries a `pending` marker until confirmation or explicit discard, so the server rejects an observed pending edit even if its native file input is empty. The marker is not a security token or proof of human editing. Pending decode and rejected selections can be explicitly discarded without restoring original bytes; an optional empty field remains native. An uncancelled native form reset discards the pending/confirmed edit and invalidates delayed decode without affecting other forms. Controllers are retired on render replacement, aborting stale listeners and async completions; the isolated rerender regression does not establish genuine GF lifecycle compatibility.
 
 The remaining decisive native-upload test must show that the edited file survives a genuine Gravity Forms submission and is persisted as the correct Entry's image; prove that cancelled/unconfirmed edits and invalid field configuration cannot bypass the requirement in the installed GF lifecycle. Cover at least standard postback and applicable Ajax modes, with positive and negative synthetic controls. An isolated Canvas demo or fake GF mock **cannot** establish this. GP File Upload Pro same-field conflict detection and historical Entry compatibility remain separate required integration qualifications.
 
@@ -72,4 +72,12 @@ python tests/browser_rerender.py
 python tests/browser_reset.py
 python tests/browser_recovery.py
 ```
+The optional native component regression can be run locally with an authorized GF 3.1.1.1 archive, the official checksum reference artifact ZIP and a local jQuery script:
+
+```sh
+python tests/browser_native_submission.py /private/gf.zip /private/official-reference.zip /local/jquery.min.js
+```
+
+Only checksum-matching JS components are served in memory to an offline Chromium page. The native submission API and conditional hide/show run against a synthetic DOM/configuration. Tests observe `submission_started` and FormData, then stop before transport. This is direct component evidence, not actual GF HTTP/Entry persistence; no GF PHP bootstrap, proprietary asset publication, or license emulation. No vendor dependency is required for foundation CI.
+
 These scripts test **real Chromium Canvas → File → native FileList → FormData** against `tests/browser-fixture.html`, a deliberately fabricated DOM. It is **not Gravity Forms**, WordPress, actual HTTP submission, or Entry-persistence proof. See `docs/P1_HANDOFF_EVIDENCE.md` for versions/results and the exact runtime prerequisite.
