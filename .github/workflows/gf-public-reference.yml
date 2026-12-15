@@ -1,0 +1,27 @@
+name: Retrieve public official GF checksum reference
+on:
+  push:
+    branches: [audit/gf-official-manifest-20261215]
+    paths: ['.github/workflows/gf-public-reference.yml']
+permissions: {}
+jobs:
+  public-reference:
+    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/audit/gf-official-manifest-20261215'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Fetch public publisher reference only
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gf-reference"
+          cd "$RUNNER_TEMP/gf-reference"
+          curl --fail --silent --show-error --proto '=https' --max-time 30 --max-filesize 2000000 'https://s3.amazonaws.com/gravityforms/releases/checksums/gravityforms_3.1.1.1.md5' -o gravityforms_3.1.1.1.md5
+          echo '9f48833e5bda90ff7fd066efc9dd5cda8ba4952346c96981b80a29abc59c7283  gravityforms_3.1.1.1.md5' | sha256sum -c -
+          wc -c gravityforms_3.1.1.1.md5
+      - name: Return public reference without proprietary package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gf-official-checksum-3.1.1.1
+          path: ${{ runner.temp }}/gf-reference/gravityforms_3.1.1.1.md5
+          if-no-files-found: error
+          retention-days: 1
