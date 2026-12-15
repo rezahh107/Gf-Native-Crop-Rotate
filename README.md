@@ -44,6 +44,8 @@ For a future **authentic integration environment**, separately obtain authorized
 
 ## Next verification boundary (not done)
 
+Controllers are retired on render replacement, aborting stale listeners and async completions; the isolated rerender regression does not establish genuine GF lifecycle compatibility.
+
 The remaining decisive native-upload test must show that the edited file survives a genuine Gravity Forms submission and is persisted as the correct Entry's image; prove that cancelled/unconfirmed edits and invalid field configuration cannot bypass the requirement in the installed GF lifecycle. Cover at least standard postback and applicable Ajax modes, with positive and negative synthetic controls. An isolated Canvas demo or fake GF mock **cannot** establish this. GP File Upload Pro same-field conflict detection and historical Entry compatibility remain separate required integration qualifications.
 
 ## Packaging, versioning and release controls
@@ -66,5 +68,6 @@ python tests/browser_check.py
 python tests/browser_decode_budget.py
 python tests/browser_crop_selection.py
 python tests/browser_optimization.py
+python tests/browser_rerender.py
 ```
-This script tests **real Chromium Canvas → File → native FileList → FormData** against `tests/browser-fixture.html`, a deliberately fabricated DOM. It is **not Gravity Forms**, WordPress, actual HTTP submission, or Entry-persistence proof. See `docs/P1_HANDOFF_EVIDENCE.md` for versions/results and the exact runtime prerequisite.
+These scripts test **real Chromium Canvas → File → native FileList → FormData** against `tests/browser-fixture.html`, a deliberately fabricated DOM. It is **not Gravity Forms**, WordPress, actual HTTP submission, or Entry-persistence proof. See `docs/P1_HANDOFF_EVIDENCE.md` for versions/results and the exact runtime prerequisite.

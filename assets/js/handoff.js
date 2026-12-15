@@ -1,7 +1,7 @@
 /* Minimal native input handoff experiment. No independent uploader or GF submit override. */
 (() => {
   'use strict';
-  const controllers = new WeakMap();
+  const controllers = new Map();
 
   // Conservative provisional decoder budget, not an output optimization target.
   const MAX_EDGE = 6000;
@@ -60,6 +60,7 @@
     const cancel = editor.querySelector('.gfncr-cancel');
     const status = editor.querySelector('.gfncr-status');
     if (!input || input.multiple || !marker || !controls || !confirm) return;
+    const initialEditor = editor.cloneNode(true); // Plugin-owned markup for input-only replacement.
     // Reserve a square for every quarter-turn; the rotated preview must not cover controls.
     const previewFrame = document.createElement('div');
     previewFrame.style.cssText = 'display:grid;place-items:center;width:100%;max-width:240px;aspect-ratio:1;overflow:hidden';
@@ -70,7 +71,18 @@
     preview.style.minWidth = '0';
     preview.style.minHeight = '0';
     const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, url: null, previewTransform: null };
-    controllers.set(editor, state);
+    const lifetime = new AbortController();
+    let resizeObserver = null;
+    function current() { return editor.isConnected && form.contains(editor) && field.contains(input); }
+    function dispose() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      if (resizeObserver) resizeObserver.disconnect();
+      cleanup(); // Invalidate pending decode/export before releasing source resources.
+      controllers.delete(editor);
+      if (editor.isConnected) editor.replaceWith(initialEditor);
+    }
+    controllers.set(editor, { current, dispose });
 
     // Native range controls are keyboard/touch operable; crop coordinates refer to the displayed orientation.
     const fa = /^fa(?:-|$)/i.test(document.documentElement.lang);
@@ -177,8 +189,8 @@
     preview.addEventListener('pointerdown', event => { if (event.button !== 0) return; preview.setPointerCapture(event.pointerId); moveSelection(event); });
     preview.addEventListener('pointermove', event => { if (preview.hasPointerCapture(event.pointerId)) moveSelection(event); });
     if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(() => { if (!editor.isConnected) observer.disconnect(); else showSelection(); });
-      observer.observe(previewFrame);
+      resizeObserver = new ResizeObserver(() => { if (!current()) dispose(); else showSelection(); });
+      resizeObserver.observe(previewFrame);
     }
 
     function message(text) { status.textContent = text; }
@@ -209,18 +221,19 @@
       return !!(state.source || state.busy || state.failed || input.files.length) && !ready();
     }
     function guard(event) {
+      if (!current()) { dispose(); return; }
       if (!blocksSubmission()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       message(labelText('Confirm the image crop before continuing.', 'پیش از ادامه، برش تصویر را تأیید کنید.'));
     }
-    form.addEventListener('submit', guard, true);
+    form.addEventListener('submit', guard, {capture: true, signal: lifetime.signal});
     form.addEventListener('click', (event) => {
       if (event.target.closest('button[type="submit"], input[type="submit"]')) guard(event);
-    }, true);
+    }, {capture: true, signal: lifetime.signal});
 
     input.addEventListener('change', async () => {
-      if (state.assigning) return;
+      if (state.assigning || lifetime.signal.aborted) return;
       const picked = input.files[0] || null;
       cleanup();
       if (!picked) { message(labelText('Choose an image to edit.', 'تصویری برای ویرایش انتخاب کنید.')); return; }
@@ -236,8 +249,10 @@
       try {
         await checkImageHeader(picked);
         if (gen !== state.generation) return;
+        if (!current()) { dispose(); return; }
         const bitmap = await createImageBitmap(picked);
         if (gen !== state.generation) { bitmap.close(); return; }
+        if (!current()) { bitmap.close(); dispose(); return; }
         if (!withinBudget(bitmap.width, bitmap.height)) {
           bitmap.close(); state.source = null;
           throw new Error('Image exceeds the decoder budget.');
@@ -258,7 +273,7 @@
         state.failed = true;
         message(labelText('Could not open this image. Select a valid JPG/PNG within 6000 pixels per edge and 16 megapixels.', 'تصویر باز نشد. یک JPG یا PNG معتبر با حداکثر ۶۰۰۰ پیکسل در هر ضلع و ۱۶ مگاپیکسل انتخاب کنید.'));
       }
-    });
+    }, {signal: lifetime.signal});
 
     rotate.addEventListener('click', () => {
       if (!state.bitmap || state.busy) return;
@@ -307,6 +322,7 @@
         let blob = await render(rect.w, rect.h, 0.92);
         let outputWidth = rect.w, outputHeight = rect.h;
         if (gen !== state.generation) return;
+        if (!current()) { dispose(); return; }
         // Provisional soft output policy: keep adequate images at full crop resolution.
         // A second encoding, when justified, starts from the original bitmap, not lossy output.
         const longEdge = Math.max(rect.w, rect.h);
@@ -316,6 +332,7 @@
           const height = Math.max(1, Math.round(rect.h * scale));
           const optimized = await render(width, height, 0.85);
           if (gen !== state.generation) return;
+          if (!current()) { dispose(); return; }
           if (optimized.size < blob.size) { blob = optimized; outputWidth = width; outputHeight = height; }
         }
         // Gravity Forms still owns its configured maximum size/type and server validation.
@@ -352,10 +369,16 @@
     });
   }
 
-  function scan() { document.querySelectorAll('.gfncr-editor').forEach(attach); }
+  function scan() {
+    for (const controller of controllers.values()) {
+      if (!controller.current()) controller.dispose();
+    }
+    document.querySelectorAll('.gfncr-editor').forEach(attach);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan);
   else scan();
   document.addEventListener('gform/post_render', scan);
   document.addEventListener('gform/ajax/post_page_change', scan);
-  document.addEventListener('gform_page_loaded', scan);
+  // Legacy Gravity Forms renders use jQuery events, not native CustomEvents.
+  if (window.jQuery) window.jQuery(document).on('gform_post_render gform_page_loaded', scan);
 })();
