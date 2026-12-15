@@ -122,7 +122,25 @@ function gfncr_enqueue( $form, $is_ajax ): void {
     }
 }
 
-/** GF keeps responsibility for actual file validity and Entry persistence. */
+/** Supplement GF's native validation with the product's JPEG/PNG-only contract.
+ * This is a header/type check, not proof of complete decode or human crop provenance.
+ */
+function gfncr_supported_native_image( $upload ): bool {
+    if ( ! is_array( $upload ) || ( $upload['error'] ?? null ) !== UPLOAD_ERR_OK
+        || ! is_string( $upload['name'] ?? null ) || ! is_string( $upload['tmp_name'] ?? null )
+        || ! is_uploaded_file( $upload['tmp_name'] ) ) {
+        return false;
+    }
+    $extension = strtolower( pathinfo( $upload['name'], PATHINFO_EXTENSION ) );
+    $image = @getimagesize( $upload['tmp_name'] );
+    if ( ! is_array( $image ) || $image[0] < 1 || $image[1] < 1 ) {
+        return false;
+    }
+    return ( $image[2] === IMAGETYPE_PNG && $extension === 'png' )
+        || ( $image[2] === IMAGETYPE_JPEG && in_array( $extension, array( 'jpg', 'jpeg' ), true ) );
+}
+
+/** GF keeps responsibility for native file policy, upload and Entry persistence. */
 function gfncr_validate( $result ) {
     if ( empty( $result['form']['fields'] ) || ! is_array( $result['form']['fields'] ) ) {
         return $result;
@@ -133,20 +151,25 @@ function gfncr_validate( $result ) {
             continue;
         }
         $field_id = (int) $field->id;
-        $file_key = 'input_' . $field_id;
-        $upload = $_FILES[ $file_key ] ?? null;
-        $has_file = is_array( $upload ) && ! empty( $upload['name'] );
-        $marker_key = 'gfncr_confirm_' . $form_id . '_' . $field_id;
-        $marker = $_POST[ $marker_key ] ?? null;
+        $upload = $_FILES[ 'input_' . $field_id ] ?? null;
+        $marker = $_POST[ 'gfncr_confirm_' . $form_id . '_' . $field_id ] ?? null;
         $confirmed = is_string( $marker ) && 'confirmed' === wp_unslash( $marker );
-        if ( gfncr_eligible( $field ) && ( ! $has_file || $confirmed ) ) {
-            continue; // Optional empty input and GF's own required-field validation remain native.
+        if ( ! gfncr_eligible( $field ) ) {
+            $message = __( 'Native Crop & Rotate requires a native Single File Upload field.', 'gf-native-crop-rotate' );
+        } elseif ( $upload === null || ( is_array( $upload ) && ( $upload['error'] ?? null ) === UPLOAD_ERR_NO_FILE && ( $upload['name'] ?? null ) === '' ) ) {
+            continue; // Required fields and host-owned temporary uploads remain native.
+        } elseif ( ! $confirmed ) {
+            $message = __( 'Confirm the edited image before submitting again.', 'gf-native-crop-rotate' );
+        } elseif ( ! gfncr_supported_native_image( $upload ) ) {
+            $message = __( 'Select and confirm a valid JPEG or PNG image.', 'gf-native-crop-rotate' );
+        } else {
+            continue;
         }
         $result['is_valid'] = false;
+        if ( empty( $field->failed_validation ) ) {
+            $field->validation_message = $message;
+        }
         $field->failed_validation = true;
-        $field->validation_message = gfncr_eligible( $field )
-            ? __( 'Confirm the edited image before submitting again.', 'gf-native-crop-rotate' )
-            : __( 'Native Crop & Rotate requires a native Single File Upload field.', 'gf-native-crop-rotate' );
     }
     return $result;
 }

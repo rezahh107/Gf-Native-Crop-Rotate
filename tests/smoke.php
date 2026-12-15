@@ -57,7 +57,7 @@ $rejected=gfncr_validate($result);
 if ($rejected['is_valid']!==false || !$field->failed_validation) { throw new RuntimeException('Raw original not rejected'); }
 $field->failed_validation=false;
 $_POST=['gfncr_confirm_5_3'=>'confirmed'];
-if (gfncr_validate($result)['is_valid']!==true) { throw new RuntimeException('Confirmed native file rejected'); }
+if (gfncr_validate($result)['is_valid']!==false) { throw new RuntimeException('Fake upload accepted by marker alone'); }
 $_FILES=[]; $_POST=[];
 if (gfncr_validate($result)['is_valid']!==true) { throw new RuntimeException('Optional empty field rejected'); }
 $result['form']['fields']=[$multi];
