@@ -29,7 +29,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      GFNCR_SUBJECT_SHA: 'cce94ccd26541dca78a18a5ceb34bf2880a22952'
+      GFNCR_SUBJECT_SHA: '523839a8192b6d257dcd169d7f6c0332e53c2c10'
       GFNCR_SOURCE_REPO: 'rezahh107/Gf-Native-Crop-Rotate'
       GFNCR_GF_SHA: ${{ vars.GFNCR_GF_SHA256 }}
       GFNCR_GF_SIZE: ${{ vars.GFNCR_GF_BYTES }}
@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: rezahh107/Gf-Native-Crop-Rotate
-          ref: cce94ccd26541dca78a18a5ceb34bf2880a22952
+          ref: 523839a8192b6d257dcd169d7f6c0332e53c2c10
           path: subject
           persist-credentials: false
       - name: Obtain authorized vendor ZIP (no public fallback)
