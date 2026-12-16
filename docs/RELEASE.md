@@ -70,6 +70,14 @@ old version. If verification fails after publication, report PUBLISHED_NOT_VERIF
 do not erase history. Correct defects with a successor release. For recovery
 download the named plugin ZIP (not GitHub's automatic source archive) and
 SHA256SUMS.txt and manifest.json from the verified release; compare SHA-256 and
-manifest identity before installing. See the consumer README for data-safe
+manifest identity before installing. The specialist can perform this in one
+read-only operation from a full clone with authenticated gh:
+
+```sh
+GITHUB_REPOSITORY=rezahh107/Gf-Native-Crop-Rotate python3 scripts/release.py recover --version X.Y.Z --out /new/recovery-directory
+```
+
+This works even when Main has advanced; it checks the actual public assets,
+source tree, checksum and every ZIP member, without changing any GitHub state. See the consumer README for data-safe
 WordPress recovery. Private delivery of the accepted development baseline is
 a separate completed operation and is not public publication.

@@ -161,11 +161,11 @@ class GitHub:
     def publish(self, release):
         return self.api(f"releases/{release['id']}", "-X", "PATCH", "-F", "draft=false")
 
-    def public_asset(self, tag, name):
+    def public_asset(self, tag, name, size):
         # Public, unauthenticated consumer path. No credentials sent.
         url = f"https://github.com/{REPO}/releases/download/{tag}/{name}"
         with urllib.request.urlopen(url, timeout=60) as response:
-            return response.read(2*1024*1024+1)
+            return response.read(size+1)
 
     def lab_evidence(self, record):
         run = self.api(f"actions/runs/{record['run_id']}")
@@ -177,6 +177,32 @@ class GitHub:
                     and any(s["name"] == record["step"] and s["conclusion"] == "success"
                             for s in j["steps"]) for j in jobs), "authentic lab consumer step not successful")
 
+    def candidate_evidence(self, run_id, source, expected_digest, event, production):
+        run = self.api(f"actions/runs/{run_id}")
+        require(run["head_sha"] == source and run["event"] == event
+                and run["conclusion"] == "success" and run["path"].split("@")[0] == FOUNDATION
+                and (event != "push" or run["head_branch"] == "main"), "Foundation run identity mismatch")
+        jobs = self.pages(f"actions/runs/{run_id}/jobs?per_page=100")
+        records = []
+        for job in jobs:
+            if job["name"] != "PHP lint, bootstrap and package" or job["conclusion"] != "success":
+                continue
+            if not any(s["name"] == "Qualify exact release package without publication" and s["conclusion"] == "success"
+                       for s in job["steps"]):
+                continue
+            logs = command("gh", "api", self.base+f"/actions/jobs/{job['id']}/logs").decode()
+            for line in logs.splitlines():
+                if "GFNCR_CANDIDATE " in line:
+                    try:
+                        data = json.loads(line.split("GFNCR_CANDIDATE ", 1)[1])
+                    except ValueError:
+                        continue
+                    if data.get("source") == source:
+                        records.append(data)
+        require(len(records) == 1 and records[0]["sha256"] == expected_digest
+                and records[0]["production_shaped"] is production, "exact logged candidate identity missing or ambiguous")
+        return records[0]
+
     def foundation(self, source, expected_digest):
         runs = self.pages(f"actions/workflows/foundation.yml/runs?head_sha={source}&event=push&per_page=100")
         for run in sorted(runs, key=lambda r:r["id"]):
@@ -184,22 +210,11 @@ class GitHub:
                     or run["event"] != "push" or run["conclusion"] != "success"
                     or run["path"].split("@")[0] != FOUNDATION):
                 continue
-            jobs = self.pages(f"actions/runs/{run['id']}/jobs?per_page=100")
-            for job in jobs:
-                if job["name"] != "PHP lint, bootstrap and package" or job["conclusion"] != "success":
-                    continue
-                if not any(s["name"] == "Qualify exact release package without publication" and s["conclusion"] == "success"
-                           for s in job["steps"]):
-                    continue
-                logs = command("gh", "api", self.base+f"/actions/jobs/{job['id']}/logs").decode()
-                for line in logs.splitlines():
-                    if "GFNCR_CANDIDATE " in line:
-                        try:
-                            data = json.loads(line.split("GFNCR_CANDIDATE ", 1)[1])
-                        except ValueError:
-                            continue
-                        if data.get("source") == source and data.get("sha256") == expected_digest:
-                            return run["id"]
+            try:
+                self.candidate_evidence(run["id"], source, expected_digest, "push", True)
+                return run["id"]
+            except Hold:
+                continue
         raise Hold("no exact successful Main qualification with observed ZIP digest")
 
 
@@ -237,6 +252,9 @@ def prepare(root, out, api, production=False):
         stable_tuple(version)
     release_notes = notes(root, version)
     evidence = qualification(root, api)
+    for public_text in (release_notes, evidence["scope"]):
+        require(not re.search(r"docs\.google\.com|drive\.google\.com|Entry \d+|/actions/runs/", public_text),
+                "internal evidence reference in public notes or scope")
     members = package_members(root, production)
     for name, data in members.items():
         relative = name.removeprefix(PREFIX)
@@ -251,7 +269,8 @@ def prepare(root, out, api, production=False):
                 "source": source, "tree": tree, "filename": filename, "sha256": digest,
                 "size": archive.stat().st_size, "members": {p:sha(b) for p,b in sorted(members.items())},
                 "qualification": evidence, "builder": sha((root/"scripts/package.sh").read_bytes()),
-                "zip_tool": command("zip", "-v", cwd=root).decode().splitlines()[2].strip(),
+                "zip_tool": next(line.strip() for line in command("zip", "-v", cwd=root).decode().splitlines()
+                                 if line.startswith("This is Zip")),
                 "production_shaped": production}
     (out/"SHA256SUMS.txt").write_text(digest+"  "+filename+"\n")
     (out/"manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2)+"\n")
@@ -331,25 +350,91 @@ def publish_candidate(api, out, manifest, notes_text, expected_source, expected_
             "publication readback incomplete")
     check_assets(api, current, out, manifest, True)
     for name in (manifest["filename"], "SHA256SUMS.txt", "manifest.json"):
-        require(api.public_asset(current["tag_name"], name) == (out/name).read_bytes(),
+        local = (out/name).read_bytes()
+        require(api.public_asset(current["tag_name"], name, len(local)) == local,
                 "public consumer readback mismatch: "+name)
     print("PUBLISHED_AND_VERIFIED", current["tag_name"], expected_digest)
 
 
+def recover(root, api, version, out):
+    """Retrieve a published stable package, even when Main has advanced. No writes to GitHub."""
+    stable_tuple(version)
+    tag = "v"+version
+    releases = [item for item in api.releases() if item["tag_name"] == tag]
+    require(len(releases) == 1 and not releases[0]["draft"] and not releases[0]["prerelease"],
+            "published stable release not found")
+    release = releases[0]
+    source = api.tags().get(tag, "")
+    require(SHA.fullmatch(source) and release["target_commitish"] == source, "published source/tag mismatch")
+    filename = "gf-native-crop-rotate-"+version+".zip"
+    names = {filename, "SHA256SUMS.txt", "manifest.json"}
+    assets = api.assets(release)
+    by_name = {asset["name"]:asset for asset in assets}
+    require(len(assets) == len(names) and set(by_name) == names, "published assets missing or conflicting")
+    data = {}
+    for name in sorted(names):
+        asset = by_name[name]
+        require(asset["state"] == "uploaded" and type(asset["size"]) is int and asset["size"] > 0,
+                "invalid published asset state")
+        data[name] = api.public_asset(tag, name, asset["size"])
+        require(len(data[name]) == asset["size"], "published asset size mismatch")
+    manifest = json.loads(data["manifest.json"])
+    require(manifest["schema"] == 1 and manifest["version"] == version
+            and manifest["source"] == source and manifest["filename"] == filename
+            and manifest["production_shaped"] is True
+            and manifest["tree"] == git("rev-parse", source+"^{tree}", root=root)
+            and manifest["size"] == len(data[filename]), "published manifest identity mismatch")
+    digest = sha(data[filename])
+    require(manifest["sha256"] == digest and data["SHA256SUMS.txt"] == (digest+"  "+filename+"\n").encode(),
+            "published checksum mismatch")
+    members = {PREFIX+p:source_bytes(root, source, p) for p in (*RUNTIME,"LICENSE")}
+    members[PREFIX+"README.md"] = source_bytes(root, source, "docs/RELEASE_README.md")
+    require(header(members[PREFIX+PHP]) == version
+            and manifest["members"] == {p:sha(b) for p,b in members.items()}, "published member identity mismatch")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    require(not out.exists(), "recovery destination already exists")
+    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+        stage = Path(temp)/"recovered"
+        stage.mkdir()
+        for name, content in data.items():
+            (stage/name).write_bytes(content)
+        require(check_zip(stage/filename,members) == digest, "recovered archive validation failed")
+        # Never replace an existing destination; a new directory is reserved atomically.
+        out.mkdir()
+        for name in sorted(names):
+            (stage/name).rename(out/name)
+    print("RECOVERED_VERIFIED", tag, source, digest)
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["prepare", "publish", "next"])
+    parser.add_argument("mode", choices=["prepare", "publish", "next", "evidence", "recover"])
     parser.add_argument("--out", type=Path)
     parser.add_argument("--source")
     parser.add_argument("--digest")
     parser.add_argument("--previous")
     parser.add_argument("--intent")
+    parser.add_argument("--version")
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--event", choices=["push","pull_request"], default="push")
+    parser.add_argument("--production", action="store_true")
     args = parser.parse_args()
     if args.mode == "next":
         print(next_version(args.previous, args.intent))
         return
-    require(args.out is not None and not args.out.exists(), "new output directory required")
     api = GitHub()
+    if args.mode == "evidence":
+        require(args.run and args.source and SHA.fullmatch(args.source) and args.digest and DIGEST.fullmatch(args.digest),
+                "exact run, source and digest required")
+        api.candidate_evidence(args.run, args.source, args.digest, args.event, args.production)
+        print("EXACT_CI_EVIDENCE_READBACK_PASS", args.run, args.source, args.digest)
+        return
+    require(args.out is not None and not args.out.exists(), "new output directory required")
+    if args.mode == "recover":
+        require(args.version, "published version required")
+        recover(ROOT, api, args.version, args.out.resolve())
+        return
     version = header((ROOT/PHP).read_bytes())
     production = not version.endswith("-dev")
     if args.mode == "publish":

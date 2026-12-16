@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Real canonical builder, Git and ZIP; isolated double only for external GitHub effects."""
+import contextlib
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -73,7 +75,7 @@ class Remote:
         self.items[0]["draft"] = False
         self.tagmap[release["tag_name"]] = release["target_commitish"]
 
-    def public_asset(self, tag, name):
+    def public_asset(self, tag, name, size):
         return b"tampered" if self.bad_public else self.saved[name]
 
 
@@ -120,7 +122,8 @@ class Lifecycle(unittest.TestCase):
         return r.prepare(self.root,self.out,self.remote,True)
 
     def publish(self,manifest,notes,digest=None):
-        return r.publish_candidate(self.remote,self.out,manifest,notes,self.source,digest or manifest["sha256"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            return r.publish_candidate(self.remote,self.out,manifest,notes,self.source,digest or manifest["sha256"])
 
     def test_first_release_reproducibility_and_exact_retry(self):
         m,n = self.prepare()
@@ -272,6 +275,37 @@ class Lifecycle(unittest.TestCase):
         before=list(self.remote.effects)
         self.publish(m,n)
         self.assertEqual(before,self.remote.effects)
+
+    def test_recover_published_after_main_moves_and_reject_corruption(self):
+        m,n=self.prepare()
+        self.publish(m,n)
+        self.remote.source="a"*40
+        destination=self.out.parent/"recovered"
+        before=list(self.remote.effects)
+        recovered=r.recover(self.root,self.remote,"1.0.0",destination)
+        self.assertEqual(recovered["source"],self.source)
+        self.assertEqual((destination/m["filename"]).read_bytes(),(self.out/m["filename"]).read_bytes())
+        self.remote.bad_public=True
+        with self.assertRaises((r.Hold,ValueError)):
+            r.recover(self.root,self.remote,"1.0.0",self.out.parent/"corrupt")
+        self.assertFalse((self.out.parent/"corrupt").exists())
+        self.assertEqual(before,self.remote.effects)
+
+    def test_competing_attempt_cannot_adopt_or_overwrite_foreign_draft(self):
+        m,n=self.prepare()
+        original=self.remote.create
+        def race(manifest,body):
+            original(manifest,"competing publisher")
+            raise r.Hold("ambiguous create")
+        self.remote.create=race
+        with self.assertRaises(r.Hold):
+            self.publish(m,n)
+        before=list(self.remote.effects)
+        with self.assertRaises(r.Hold):
+            self.publish(m,n)
+        self.assertEqual(before,self.remote.effects)
+        self.assertFalse(self.remote.saved)
+        self.assertTrue(self.remote.items[0]["draft"])
 
 
 if __name__=="__main__":
