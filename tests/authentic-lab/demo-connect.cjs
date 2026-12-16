@@ -90,9 +90,26 @@ async function main() {
     const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
     async function selectField(){
       await page.waitForFunction(()=>Array.isArray(window.form?.fields) && window.form.fields.some(f=>Number(f.id)===1 && f.type==='fileupload'));
-      const field=page.locator('#field_1');
-      await field.click();
+      stage='EDITOR_FIELD_SELECT';
+      await page.locator('#field_1').hover();
+      const edit=page.locator('#gfield_edit_1');
+      await edit.waitFor({state:'visible'});
+      await edit.click();
+      await page.waitForFunction(()=>typeof GetSelectedField==='function' && Number(GetSelectedField()?.id)===1);
+      console.log('NATIVE_FIELD_SELECTED_PASS id=1');
+      stage='EDITOR_SETTINGS_VISIBILITY';
+      const state=async()=>page.evaluate(()=>{
+        const e=document.querySelector('#gfncr_enabled'), g=document.querySelector('#general_tab_toggle');
+        return {checkbox_present:!!e,checkbox_visible:!!e?.getClientRects().length,setting_registered:typeof fieldSettings!=='undefined'&&String(fieldSettings.fileupload).includes('.gfncr_setting'),general_present:!!g,general_expanded:g?.getAttribute('aria-expanded'),selected:Number(GetSelectedField()?.id)===1};
+      });
+      const before=await state();console.log('EDITOR_CONTROL_STATE '+JSON.stringify(before));
+      assert.ok(before.checkbox_present&&before.setting_registered&&before.selected);
+      if(!before.checkbox_visible){
+        const general=page.locator('#general_tab_toggle');
+        if(await general.isVisible() && await general.getAttribute('aria-expanded')==='false')await general.click();
+      }
       await page.locator('#gfncr_enabled:visible').waitFor({state:'visible'});
+      console.log('NATIVE_GFNCR_SETTING_VISIBLE_PASS');
     }
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
