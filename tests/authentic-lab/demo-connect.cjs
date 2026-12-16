@@ -128,19 +128,28 @@ async function main() {
     assert.ok(count<=1);
     console.log('SYNTHETIC_FORM_READBACK count='+count);
     if(!count){
-      stage='IMPORT_SCREEN';
-      await open('wp-admin/admin.php?page=gf_export&view=import_form');
-      const uploadForm=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
-      const importFile=uploadForm.locator('input[type="file"]');
-      const importButton=uploadForm.locator('[name="import_forms"]');
-      console.log('IMPORT_SCREEN_CONTROLS form='+await uploadForm.count()+' file='+await importFile.count()+' submit='+await importButton.count()+' submit_visible='+await importButton.first().isVisible());
-      assert.equal(await uploadForm.count(),1);assert.equal(await importFile.count(),1);assert.equal(await importButton.count(),1);
-      stage='IMPORT_SELECT_FILE';
-      await importFile.setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
-      stage='IMPORT_SUBMIT';
-      await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),importButton.click()]);
-      sameOrigin();
-      stage='IMPORT_FORM_READBACK';
+      stage='NATIVE_NEW_FORM_SCREEN';
+      await open('wp-admin/admin.php?page=gf_new_form');
+      const titleInput=page.locator('#template-library-form-title-input');
+      const legacyTitle=page.locator('#new_form_title');
+      const blank=page.getByText('Create Blank Form',{exact:true});
+      await page.waitForFunction(()=>document.querySelector('#gf-template-library') || document.querySelector('#new_form_title'));
+      if(await legacyTitle.isVisible()){
+        await legacyTitle.fill(title);
+        stage='NATIVE_NEW_FORM_CREATE';
+        await page.locator('#save_new_form').click();
+      }else{
+        stage='NATIVE_BLANK_TEMPLATE';
+        await blank.first().waitFor({state:'visible'});
+        await blank.first().click();
+        await titleInput.waitFor({state:'visible'});
+        await titleInput.fill(title);
+        const flyout=page.locator('.gform-template-library__flyout');
+        stage='NATIVE_NEW_FORM_CREATE';
+        await flyout.getByRole('button',{name:'Create Blank Form',exact:true}).click();
+      }
+      await page.waitForURL(u=>u.origin===base.origin && u.searchParams.get('page')==='gf_edit_forms' && Number(u.searchParams.get('id'))>0,{timeout:45000});
+      stage='NATIVE_NEW_FORM_READBACK';
       link=await lookup();
       await link.waitFor({state:'visible'});
       assert.equal(await link.count(),1);
@@ -159,7 +168,21 @@ async function main() {
       await page.locator('#gfncr_enabled').waitFor({state:'visible'});
     }
     await open(editorPath);
+    await page.waitForFunction(()=>Array.isArray(window.form?.fields));
+    if(await page.evaluate(()=>window.form.fields.length===0)){
+      stage='NATIVE_ADD_FILE_FIELD';
+      const add=page.locator('button[data-type="fileupload"]');
+      if(!await add.isVisible())await page.getByText('Advanced Fields',{exact:true}).first().click();
+      await add.click();
+    }
     await selectField();
+    stage='NATIVE_FIELD_SETTINGS';
+    const name=page.locator('#field_label');
+    await name.fill(label);await name.press('Tab');
+    const extensions=page.locator('#field_file_extension');
+    await extensions.fill('png,jpg,jpeg');await extensions.press('Tab');
+    const required=page.locator('#field_required');
+    if(!await required.isChecked())await required.check();
     assert.equal(await page.locator('#gfncr_enabled').isChecked(),false);
     assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
     await page.locator('#gfncr_enabled').check();
@@ -177,6 +200,23 @@ async function main() {
     assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
     assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
     console.log('NATIVE_EDITOR_OPT_IN_SAVE_READBACK_PASS form=' + id + ' field=1');
+    // Blank-form defaults may send email. Disable only this synthetic form's active notifications, then verify readback.
+    stage='SYNTHETIC_NOTIFICATIONS_OFF';
+    const notificationPath='wp-admin/admin.php?page=gf_edit_forms&view=settings&subview=notification&id='+id;
+    await open(notificationPath);
+    const toggles=page.locator('button.gform-status--active[onclick*="ToggleActive"]');
+    for(let i=0;i<10 && await toggles.count();i++){
+      const count=await toggles.count();
+      await toggles.first().click();
+      await page.waitForFunction(n=>document.querySelectorAll('button.gform-status--active[onclick*="ToggleActive"]').length<n,count);
+    }
+    await open(notificationPath);
+    assert.equal(await toggles.count(),0);
+    // Verify the form object itself, not just absence of controls, before submission.
+    await open(editorPath);
+    await page.waitForFunction(()=>Array.isArray(window.form?.fields));
+    assert.ok(await page.evaluate(()=>Object.values(window.form.notifications||{}).every(n=>n.isActive===false)));
+    console.log('SYNTHETIC_NOTIFICATIONS_DISABLED_PASS');
     // The real GF preview exercises native postback. It is not proof of an anonymous embedded page.
     const preview='?gf_page=preview&id='+id;
     const entries='wp-admin/admin.php?page=gf_entries&id='+id;
