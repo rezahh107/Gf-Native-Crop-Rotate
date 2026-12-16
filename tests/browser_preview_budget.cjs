@@ -26,9 +26,12 @@ function png(w,h) {
   const stride=w*4+1,rows=Buffer.alloc(stride*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     let i=y*stride+1+x*4;
-    rows[i]=(x*3+Math.floor(y/20))%256;
-    rows[i+1]=(y*5+Math.floor(x/20))%256;
-    rows[i+2]=(x+y*2)%256;
+    // Block texture keeps compressed source under the 12 MiB admission limit,
+    // while still allocating 12 million decoded pixels and preserving asymmetry.
+    const tx=Math.floor(x/16),ty=Math.floor(y/16);
+    rows[i]=(tx*3+ty)%256;
+    rows[i+1]=(ty*5+tx)%256;
+    rows[i+2]=(tx+ty*2)%256;
     rows[i+3]=(x<w/2)?128:255;
   }
   return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',deflateSync(rows,{level:3})),chunk('IEND',Buffer.alloc(0))]);
