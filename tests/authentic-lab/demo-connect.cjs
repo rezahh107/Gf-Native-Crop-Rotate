@@ -1,5 +1,5 @@
 'use strict';
-// Read-only except ordinary login. Never emit target URL, account, page HTML or raw errors.
+// Authorized synthetic fixture only; never emit target URL, account, page HTML or raw errors.
 const { chromium } = require('playwright');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
@@ -128,63 +128,30 @@ async function main() {
     assert.ok(count<=1);
     console.log('SYNTHETIC_FORM_READBACK count='+count);
     if(!count){
-      stage='NATIVE_NEW_FORM_SCREEN';
-      await open('wp-admin/admin.php?page=gf_new_form');
-      const titleInput=page.locator('#template-library-form-title-input');
-      const legacyTitle=page.locator('#new_form_title');
-      const blank=page.locator('[class*="form-template-blank"] button').or(page.getByText('Create Blank Form',{exact:true}));
-      await page.waitForFunction(()=>document.querySelector('#gf-template-library') || document.querySelector('#new_form_title'));
-      const visible=async l=>await l.count()>0 && await l.first().isVisible();
-      const until=Date.now()+15000;
-      while(Date.now()<until && !await visible(titleInput) && !await visible(legacyTitle) && !await visible(blank))await page.waitForTimeout(300);
-      console.log('NEW_FORM_CONTROLS legacy_title='+await visible(legacyTitle)+' flyout_title='+await visible(titleInput)+' blank_card='+await visible(blank));
-      let button;
-      if(await visible(legacyTitle)){
-        await legacyTitle.fill(title);
-        button=page.locator('#save_new_form');
-      }else{
-        stage='NATIVE_BLANK_TEMPLATE';
-        if(!await visible(titleInput)){
-          await blank.first().waitFor({state:'visible'});
-          await blank.first().click();
-        }
-        await titleInput.waitFor({state:'visible'});
-        await titleInput.fill(title);
-        const flyout=page.locator('.gform-template-library__flyout');
-        const primary=flyout.getByRole('button',{name:/^(Create Blank Form|Create Form)$/i});
-        if(await primary.count()===1)button=primary;
-        else{
-          button=flyout.locator('button[class*="primary"]:visible');
-          assert.equal(await button.count(),1);
-        }
-      }
-      stage='NATIVE_NEW_FORM_CREATE';
-      // Observe the actual native request rather than assuming a redirect. Do not retry a write.
-      const responses=[];
-      const requests=[];
-      const onRequest=r=>{
-        if(r.method()==='POST' && new URL(r.url()).origin===base.origin)requests.push(1);
-      };
-      const onResponse=async r=>{
-        if(r.request().method()!=='POST' || new URL(r.url()).origin!==base.origin)return;
-        let info={status:r.status(),success:null,form_id:null,error_kind:'NONE'};
-        try{
-          const body=await r.json();
-          info.success=typeof body.success==='boolean'?body.success:null;
-          const val=Number(body.data?.form_id ?? body.form_id);
-          if(Number.isSafeInteger(val)&&val>0)info.form_id=val;
-          if(body.success===false || body.error)info.error_kind='NATIVE_ERROR';
-        }catch{info.error_kind='NON_JSON';}
-        responses.push(info);
-      };
-      page.on('request',onRequest);page.on('response',onResponse);
-      await button.click();
-      const untilResponse=Date.now()+25000;
-      while(Date.now()<untilResponse && !responses.length && new URL(page.url()).searchParams.get('page')!=='gf_edit_forms')await page.waitForTimeout(300);
-      console.log('NATIVE_CREATE_OBSERVED post_count='+requests.length+' responses='+JSON.stringify(responses)+' editor_navigation='+(new URL(page.url()).searchParams.get('page')==='gf_edit_forms'));
-      page.off('request',onRequest);page.off('response',onResponse);
-      // A lookup is authoritative for the synthetic title. No second create if result is ambiguous.
-      stage='NATIVE_NEW_FORM_READBACK';
+      stage='NATIVE_IMPORT_SCREEN';
+      // GFExport::export_page selects subview, NOT view. Confirm actual native controls.
+      const importPath='wp-admin/admin.php?page=gf_export&view=import_form&subview=import_form';
+      await open(importPath);
+      const uploadForm=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
+      const importFile=uploadForm.locator('#gf_import_file');
+      const importButton=uploadForm.locator('[name="import_forms"]');
+      console.log('NATIVE_IMPORT_CONTROLS form='+await uploadForm.count()+' file='+await importFile.count()+' submit='+await importButton.count());
+      assert.equal(await uploadForm.count(),1);assert.equal(await importFile.count(),1);assert.equal(await importButton.count(),1);
+      const importAction=new URL(await uploadForm.evaluate(el=>el.action),page.url());
+      assert.equal(importAction.origin,base.origin);
+      assert.equal(importAction.searchParams.get('subview'),'import_form');
+      await importFile.setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+      stage='NATIVE_IMPORT_SUBMIT';
+      // Correlate the top-level POST to this exact form action, not the first background POST.
+      const responsePromise=page.waitForResponse(r=>r.request().method()==='POST' && r.request().isNavigationRequest() && r.url()===importAction.href,{timeout:45000});
+      await importButton.click();
+      const response=await responsePromise;
+      assert.ok(response.ok());await response.finished();
+      await page.waitForLoadState('domcontentloaded',{timeout:30000});
+      sameOrigin();
+      const notices=await page.locator('.gf-notice.notice-error').count();
+      console.log('NATIVE_IMPORT_RESPONSE status='+response.status()+' error_notices='+notices);
+      stage='NATIVE_IMPORT_READBACK';
       link=await lookup();
       await link.waitFor({state:'visible'});
       assert.equal(await link.count(),1);
@@ -204,6 +171,7 @@ async function main() {
     }
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
+    assert.equal(await page.evaluate(()=>window.form.title),title);
     if(await page.evaluate(()=>window.form.fields.length===0)){
       stage='NATIVE_ADD_FILE_FIELD';
       const add=page.locator('button[data-type="fileupload"]');
@@ -225,10 +193,17 @@ async function main() {
     stage='EDITOR_SAVE';
     const save=page.locator('#ajax-save-form-menu-bar, .update-form:not(.update-form-ajax)').first();
     // Observe the actual save request and allow it to complete before reading back.
-    const saveResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).origin===base.origin && /admin-ajax\.php|admin\.php|wp-json/.test(new URL(r.url()).pathname),{timeout:30000});
+    const saveResponse=page.waitForResponse(r=>{
+      const req=r.request(), u=new URL(r.url());
+      if(req.method()!=='POST'||u.origin!==base.origin)return false;
+      const body=req.postData()||'';
+      return u.pathname.endsWith('/admin-ajax.php') && /(?:^|&)action=form_editor_save_form(?:&|$)|"action"\s*:\s*"form_editor_save_form"|name="action"\r?\n\r?\nform_editor_save_form/.test(body)
+        || req.isNavigationRequest() && u.searchParams.get('page')==='gf_edit_forms' && Number(u.searchParams.get('id'))===id && body.includes('gform_meta=');
+    },{timeout:45000});
     await save.click();
     const saved=await saveResponse;
     assert.ok(saved.ok()); await saved.finished();
+    console.log('NATIVE_EDITOR_SAVE_RESPONSE status='+saved.status());
     await open(editorPath);
     await selectField();
     assert.equal(await page.locator('#gfncr_enabled').isChecked(),true);
@@ -247,10 +222,10 @@ async function main() {
     }
     await open(notificationPath);
     assert.equal(await toggles.count(),0);
-    // Verify the form object itself, not just absence of controls, before submission.
-    await open(editorPath);
-    await page.waitForFunction(()=>Array.isArray(window.form?.fields));
-    assert.ok(await page.evaluate(()=>Object.values(window.form.notifications||{}).every(n=>n.isActive===false)));
+    // The editor deliberately omits notifications. Verify the actual notification list, never an omitted object.
+    assert.equal(new URL(page.url()).searchParams.get('subview'),'notification');
+    await page.locator('#gform_notification_list_action').waitFor({state:'attached'});
+    assert.equal(await page.locator('.gform-status--active').count(),0);
     console.log('SYNTHETIC_NOTIFICATIONS_DISABLED_PASS');
     // The real GF preview exercises native postback. It is not proof of an anonymous embedded page.
     const preview='?gf_page=preview&id='+id;
