@@ -48,6 +48,10 @@ $notice=$GLOBALS['hooks']['admin_notices']??null;
 if ($notice!=='gfncr_missing_dependency_notice' || isset($GLOBALS['hooks']['gform_field_validation'])) { throw new RuntimeException('Missing GF dependency is silent or GF hooks registered prematurely'); }
 ob_start(); $notice(); $warning=ob_get_clean();
 if (!str_contains($warning,'Gravity Forms') || !str_contains($warning,'notice-warning')) { throw new RuntimeException('Missing host notice absent'); }
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if (!str_contains($guide,'Gravity Forms is not active') || str_contains($guide,'gfncr-forms-link')) throw new RuntimeException('Missing-host guide not actionable');
+ob_start();gfncr_plugin_guide('unrelated/plugin.php');$guide=ob_get_clean();
+if ($guide!=='' || gfncr_plugin_links([])!==[]) throw new RuntimeException('Guide leaked to unrelated row or missing-host navigation exposed');
 $GLOBALS['can_activate_plugins']=false;
 ob_start(); $notice(); $warning=ob_get_clean();
 if ($warning!=='') { throw new RuntimeException('Dependency warning leaked to unauthorized role'); }
