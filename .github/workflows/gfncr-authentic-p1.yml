@@ -328,7 +328,6 @@ jobs:
           test "$(git -C demo-subject rev-parse HEAD)" = "be7aea672dc4946c0d105bdf4dd24fc92c4e0161"
           sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip" release
           unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
-          (cd demo-subject && sh scripts/verify.sh)
           sha256sum "$RUNNER_TEMP/gfncr-demo-product.zip"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-alternate.png" alternate

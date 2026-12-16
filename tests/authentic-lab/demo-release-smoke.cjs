@@ -49,6 +49,12 @@ async function main() {
       }
       sameOrigin();
       console.log('DEMO_BROWSER_HTTP stage=' + stage + ' status=' + (response ? response.status() : 0));
+      // Only safe page reads; never replay upload, replace or form submission.
+      for (let attempt=0; response?.status()===503 && attempt<2; attempt++){
+        await page.waitForTimeout(3000*(attempt+1));
+        response=await page.goto(url(path),{waitUntil:'commit',timeout:25000});sameOrigin();
+        console.log('DEMO_GET_RECOVERY stage='+stage+' status='+response?.status());
+      }
       if (!response || !response.ok()) throw Error('HTTP_NOT_OK');
       await page.waitForLoadState('domcontentloaded',{timeout:15000});
     }
@@ -79,7 +85,7 @@ async function main() {
     const selector='tr[data-plugin="'+plugin+'"]';
     const asset='wp-content/plugins/gf-native-crop-rotate/assets/js/handoff.js';
     async function installedVersion(want,jsPath) {
-      await open('wp-admin/plugins.php');
+      if(!page.url().includes('/wp-admin/plugins.php')) await open('wp-admin/plugins.php');
       const row=page.locator(selector+'.active');
       assert.equal(await row.count(),1);
       const info=await row.locator('.plugin-version-author-uri').innerText();
