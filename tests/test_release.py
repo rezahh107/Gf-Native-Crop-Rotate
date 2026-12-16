@@ -140,7 +140,7 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(r.next_version("1.2.3","patch"),"1.2.4")
         self.assertEqual(r.next_version("1.2.3","minor"),"1.3.0")
         self.assertEqual(r.next_version("1.2.3","major"),"2.0.0")
-        for bad in ("1.02.3","1.2","1.2.3-rc1","1.2.3\n"):
+        for bad in ("1.02.3","1.2","1.2.3-rc1","1.2.3+build"):
             with self.assertRaises(r.Hold):
                 r.header(("* Version: "+bad+"X").encode())
         with self.assertRaises(r.Hold):
