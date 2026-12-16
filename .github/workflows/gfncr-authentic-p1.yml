@@ -306,9 +306,9 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node --check tests/authentic-lab/demo-final-gaps.cjs
+          node --check tests/authentic-lab/demo-connect.cjs
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
-          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
       - name: Checkout current exact product for packaging
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -328,16 +328,9 @@ jobs:
           echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Retrieve existing approved public GFBRC release for isolated consumer test
-        run: |
-          set -eu
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-redirs 5 --output "$RUNNER_TEMP/gfbrc-release.zip" https://github.com/rezahh107/GF-Bulk-Rename-Counter/releases/download/v2.4.2/gf-bulk-rename-counter-2.4.2.zip
-          echo "0829609a0cda299ec523677b66abb4f617e8fb114c16085a8e783d12de2a076a  $RUNNER_TEMP/gfbrc-release.zip" | sha256sum -c
-          python3 -c 'import sys,zipfile,stat; z=zipfile.ZipFile(sys.argv[1]); m=z.infolist(); assert z.testzip() is None; assert len({x.filename for x in m})==len(m); assert all(x.filename.startswith("gf-bulk-rename-counter/") and ".." not in x.filename.split("/") and not stat.S_ISLNK(x.external_attr>>16) for x in m)' "$RUNNER_TEMP/gfbrc-release.zip"
-          echo "GFNCR_CONSUMER_ZIP=$RUNNER_TEMP/gfbrc-release.zip" >> "$GITHUB_ENV"
-      - name: Read back host versions, translated editor rejection and native consumer mode selection
+      - name: Exercise fresh native fixture, distinct uploads, browsers and editor roundtrip
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
-        run: node tests/authentic-lab/demo-final-gaps.cjs
+        run: node tests/authentic-lab/demo-connect.cjs
