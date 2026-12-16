@@ -276,7 +276,7 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
     environment: gfncr-authentic-qualification
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 32
     steps:
       - name: Require authorized disposable Demo access
         env:
@@ -306,20 +306,33 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node --check tests/authentic-lab/demo-connect.cjs
+          node --check tests/authentic-lab/demo-upgrade.cjs
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
           "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
       - name: Checkout current exact product for packaging
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
+          ref: 32433b13765a87c3ac955f26f876592be46564a2
           path: demo-subject
           persist-credentials: false
+      - name: Checkout installed baseline for identity and differential proof
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
+          path: demo-previous
+          persist-credentials: false
+      - name: Verify corrected subject and real-browser preview before host mutation
+        run: |
+          set -eu
+          test "$(git -C demo-subject rev-parse HEAD)" = "32433b13765a87c3ac955f26f876592be46564a2"
+          test "$(git -C demo-previous rev-parse HEAD)" = "16d10cb33a1b97044950eb5affaef41e78b87324"
+          (cd demo-subject && sh scripts/verify.sh)
+          node demo-subject/tests/browser_preview_budget.cjs demo-previous/assets/js/handoff.js
       - name: Package exact current product and synthetic input (no credentials)
         run: |
           set -eu
-          test "$(git -C demo-subject rev-parse HEAD)" = "16d10cb33a1b97044950eb5affaef41e78b87324"
+          test "$(git -C demo-subject rev-parse HEAD)" = "32433b13765a87c3ac955f26f876592be46564a2"
           sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip"
           unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
@@ -327,10 +340,13 @@ jobs:
           echo "GFNCR_DEMO_ALTERNATE_PNG=$RUNNER_TEMP/gfncr-alternate.png" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_PHP=$GITHUB_WORKSPACE/demo-subject/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_MO=$GITHUB_WORKSPACE/demo-subject/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_OLD_JS=$GITHUB_WORKSPACE/demo-previous/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Exercise fresh native fixture, distinct uploads, browsers and editor roundtrip
+      - name: Preserve legacy fixture, upgrade exact ZIP and qualify affected real-host paths
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
-        run: node tests/authentic-lab/demo-connect.cjs
+        run: node tests/authentic-lab/demo-upgrade.cjs
