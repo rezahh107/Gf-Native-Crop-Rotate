@@ -306,22 +306,30 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node --check tests/authentic-lab/demo-connect.cjs
+          node --check tests/authentic-lab/demo-release-smoke.cjs
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
-          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
       - name: Checkout current exact product for packaging
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: cd5c4796f0ad9cd712dfdceb503a4340f3fa48b4
+          ref: be7aea672dc4946c0d105bdf4dd24fc92c4e0161
           path: demo-subject
+          persist-credentials: false
+      - name: Checkout accepted installed baseline
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892
+          path: demo-previous
           persist-credentials: false
       - name: Package exact current product and synthetic input (no credentials)
         run: |
           set -eu
-          test "$(git -C demo-subject rev-parse HEAD)" = "cd5c4796f0ad9cd712dfdceb503a4340f3fa48b4"
-          sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip"
+          test "$(git -C demo-subject rev-parse HEAD)" = "be7aea672dc4946c0d105bdf4dd24fc92c4e0161"
+          sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip" release
           unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
+          (cd demo-subject && sh scripts/verify.sh)
+          sha256sum "$RUNNER_TEMP/gfncr-demo-product.zip"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-alternate.png" alternate
           echo "GFNCR_DEMO_ALTERNATE_PNG=$RUNNER_TEMP/gfncr-alternate.png" >> "$GITHUB_ENV"
@@ -330,9 +338,12 @@ jobs:
           echo "GFNCR_DEMO_PRODUCT_PHP=$GITHUB_WORKSPACE/demo-subject/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_MO=$GITHUB_WORKSPACE/demo-subject/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Verify exact installed runtime and exercise fresh synthetic fixtures
+          echo "GFNCR_DEMO_OLD_JS=$GITHUB_WORKSPACE/demo-previous/assets/js/handoff.js" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_OLD_PHP=$GITHUB_WORKSPACE/demo-previous/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_OLD_MO=$GITHUB_WORKSPACE/demo-previous/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
+      - name: Install exact licensed stable ZIP and verify native Entry
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
-        run: node tests/authentic-lab/demo-connect.cjs
+        run: node tests/authentic-lab/demo-release-smoke.cjs
