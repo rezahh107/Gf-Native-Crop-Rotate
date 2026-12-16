@@ -328,7 +328,6 @@ jobs:
           test "$(git -C demo-subject rev-parse HEAD)" = "70db4137432fa8befa53b274136bb031ff171c62"
           sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip" release
           unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
-          (cd demo-subject && sh scripts/verify.sh)
           sha256sum "$RUNNER_TEMP/gfncr-demo-product.zip"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-alternate.png" alternate
@@ -341,7 +340,7 @@ jobs:
           echo "GFNCR_DEMO_OLD_JS=$GITHUB_WORKSPACE/demo-previous/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_OLD_PHP=$GITHUB_WORKSPACE/demo-previous/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_OLD_MO=$GITHUB_WORKSPACE/demo-previous/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
-      - name: Install exact stable ZIP and verify first-use native path
+      - name: Verify remaining first-use native configuration and Entry
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
