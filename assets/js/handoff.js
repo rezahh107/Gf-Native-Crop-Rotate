@@ -82,7 +82,7 @@
     preview.style.maxHeight = '100%';
     preview.style.minWidth = '0';
     preview.style.minHeight = '0';
-    const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, previewTransform: null };
+    const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, url: null, previewTransform: null };
     const lifetime = new AbortController();
     let resizeObserver = null;
     function current() { return editor.isConnected && form.contains(editor) && field.contains(input); }
@@ -209,8 +209,10 @@
     function cleanup() {
       state.generation++;
       if (state.bitmap) state.bitmap.close();
+      if (state.url) URL.revokeObjectURL(state.url);
       state.bitmap = null;
       preview.removeAttribute('src');
+      state.url = null;
       state.source = null;
       state.edited = null;
       state.busy = false;
@@ -297,9 +299,12 @@
           const previewContext = previewCanvas.getContext('2d');
           if (!previewContext) throw new Error('Preview canvas unavailable');
           previewContext.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
-          const previewData = previewCanvas.toDataURL('image/png');
-          if (!previewData.startsWith('data:image/png;base64,')) throw new Error('Preview export failed');
-          preview.src = previewData;
+          const previewBlob = await new Promise(resolve => previewCanvas.toBlob(resolve, 'image/png'));
+          if (gen !== state.generation) return;
+          if (!current()) { dispose(); return; }
+          if (!previewBlob || previewBlob.type !== 'image/png' || !previewBlob.size) throw new Error('Preview export failed');
+          state.url = URL.createObjectURL(previewBlob);
+          preview.src = state.url;
         } finally {
           previewCanvas.width = previewCanvas.height = 0;
         }
@@ -392,6 +397,8 @@
         // Release source pixels once the native input owns the confirmed File.
         state.bitmap.close();
         state.bitmap = null;
+        if (state.url) URL.revokeObjectURL(state.url);
+        state.url = null;
         preview.removeAttribute('src');
         state.source = null;
         state.edited = edited;

@@ -117,7 +117,7 @@ function gfncr_editor_script(): void {
     }
     function gfncrSetEnabled(input) {
         const field = GetSelectedField();
-        if (input.checked && !gfncrIsEligible(field)) {
+        if (input.checked && (typeof gform === 'undefined' || typeof gform.addFilter !== 'function' || !gfncrIsEligible(field))) {
             input.checked = false;
             window.alert(<?php echo wp_json_encode( __( 'Only native Single File Upload without GP File Upload Pro or pending Multi-File conversion is supported; no configuration was changed.', 'gf-native-crop-rotate' ) ); ?>);
             return;
