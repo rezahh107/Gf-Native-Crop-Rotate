@@ -147,7 +147,7 @@ class GitHub:
 
     def read_asset(self, asset):
         return command("gh", "api", self.base+f"/releases/assets/{asset['id']}",
-                       "-H", "Accept: application/octet-stream")
+                       "-H", "Accept: application/octet-stream", "--allow-escape-sequences")
 
     def create(self, manifest, body):
         return self.api("releases", "-X", "POST", "-f", "tag_name=v"+manifest["version"],
@@ -190,7 +190,9 @@ class GitHub:
             if not any(s["name"] == "Qualify exact release package without publication" and s["conclusion"] == "success"
                        for s in job["steps"]):
                 continue
-            logs = command("gh", "api", self.base+f"/actions/jobs/{job['id']}/logs").decode()
+            # gh output is captured as bytes, not printed to a terminal.
+            logs = command("gh", "api", self.base+f"/actions/jobs/{job['id']}/logs",
+                           "--allow-escape-sequences").decode()
             for line in logs.splitlines():
                 if "GFNCR_CANDIDATE " in line:
                     try:
