@@ -138,10 +138,10 @@ async function main() {
       const until=Date.now()+15000;
       while(Date.now()<until && !await visible(titleInput) && !await visible(legacyTitle) && !await visible(blank))await page.waitForTimeout(300);
       console.log('NEW_FORM_CONTROLS legacy_title='+await visible(legacyTitle)+' flyout_title='+await visible(titleInput)+' blank_card='+await visible(blank));
+      let button;
       if(await visible(legacyTitle)){
         await legacyTitle.fill(title);
-        stage='NATIVE_NEW_FORM_CREATE';
-        await page.locator('#save_new_form').click();
+        button=page.locator('#save_new_form');
       }else{
         stage='NATIVE_BLANK_TEMPLATE';
         if(!await visible(titleInput)){
@@ -152,15 +152,38 @@ async function main() {
         await titleInput.fill(title);
         const flyout=page.locator('.gform-template-library__flyout');
         const primary=flyout.getByRole('button',{name:/^(Create Blank Form|Create Form)$/i});
-        stage='NATIVE_NEW_FORM_CREATE';
-        if(await primary.count()===1)await primary.click();
+        if(await primary.count()===1)button=primary;
         else{
-          const button=flyout.locator('button[class*="primary"]:visible');
+          button=flyout.locator('button[class*="primary"]:visible');
           assert.equal(await button.count(),1);
-          await button.click();
         }
       }
-      await page.waitForURL(u=>u.origin===base.origin && u.searchParams.get('page')==='gf_edit_forms' && Number(u.searchParams.get('id'))>0,{timeout:45000});
+      stage='NATIVE_NEW_FORM_CREATE';
+      // Observe the actual native request rather than assuming a redirect. Do not retry a write.
+      const responses=[];
+      const requests=[];
+      const onRequest=r=>{
+        if(r.method()==='POST' && new URL(r.url()).origin===base.origin)requests.push(1);
+      };
+      const onResponse=async r=>{
+        if(r.request().method()!=='POST' || new URL(r.url()).origin!==base.origin)return;
+        let info={status:r.status(),success:null,form_id:null,error_kind:'NONE'};
+        try{
+          const body=await r.json();
+          info.success=typeof body.success==='boolean'?body.success:null;
+          const val=Number(body.data?.form_id ?? body.form_id);
+          if(Number.isSafeInteger(val)&&val>0)info.form_id=val;
+          if(body.success===false || body.error)info.error_kind='NATIVE_ERROR';
+        }catch{info.error_kind='NON_JSON';}
+        responses.push(info);
+      };
+      page.on('request',onRequest);page.on('response',onResponse);
+      await button.click();
+      const untilResponse=Date.now()+25000;
+      while(Date.now()<untilResponse && !responses.length && new URL(page.url()).searchParams.get('page')!=='gf_edit_forms')await page.waitForTimeout(300);
+      console.log('NATIVE_CREATE_OBSERVED post_count='+requests.length+' responses='+JSON.stringify(responses)+' editor_navigation='+(new URL(page.url()).searchParams.get('page')==='gf_edit_forms'));
+      page.off('request',onRequest);page.off('response',onResponse);
+      // A lookup is authoritative for the synthetic title. No second create if result is ambiguous.
       stage='NATIVE_NEW_FORM_READBACK';
       link=await lookup();
       await link.waitFor({state:'visible'});
