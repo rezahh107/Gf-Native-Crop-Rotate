@@ -5,6 +5,8 @@ define( 'ABSPATH', '/synthetic/' );
 function add_action( ...$args ) {}
 function __( $message, $domain ) { return $message; }
 function wp_unslash( $value ) { return stripslashes( $value ); }
+class GFForms { public static $version='3.1.3'; }
+class GFAPI { public static function get_form($id) {} }
 require dirname( __DIR__ ) . '/gf-native-crop-rotate.php';
 $field = (object) array( 'id' => 3, 'type' => 'fileupload', 'multipleFiles' => false,
     'gfncrEnabled' => ! isset( $_GET['off'] ), 'failed_validation' => isset( $_GET['native_error'] ),

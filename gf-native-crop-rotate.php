@@ -2,7 +2,7 @@
 /**
  * Plugin Name: GF Native Crop & Rotate
  * Description: Experimental mandatory image crop for opted-in native Gravity Forms single-file fields; not production-qualified.
- * Version: 0.1.0-dev
+ * Version: 0.1.1-dev
  * Requires PHP: 8.2
  * Text Domain: gf-native-crop-rotate
  * Domain Path: /languages
@@ -11,6 +11,17 @@
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
+}
+
+// The minimum is the authenticated host baseline, not a list of admitted patch versions.
+// A new major API generation requires qualification; a version is not proof of compatibility.
+function gfncr_host_supported(): bool {
+    if ( ! class_exists( 'GFForms' ) || ! class_exists( 'GFAPI' ) || ! is_callable( array( 'GFAPI', 'get_form' ) ) ) {
+        return false;
+    }
+    $version = GFForms::$version ?? null;
+    return is_string( $version ) && version_compare( $version, '3.1.3', '>=' )
+        && version_compare( $version, '4.0', '<' );
 }
 
 /** The Gravity Forms callback is registered only once all plugins are loaded. */
@@ -26,11 +37,17 @@ function gfncr_bootstrap(): void {
         add_action( 'admin_notices', 'gfncr_missing_dependency_notice' );
         return;
     }
+    // Retain native field-scoped safety callbacks even on an unsupported present host.
+    // Unknown host APIs cannot be guaranteed to invoke them; the admin notice is explicit.
+    add_filter( 'gform_field_content', 'gfncr_field_content', 10, 5 );
+    add_filter( 'gform_field_validation', 'gfncr_validate_field', 10, 4 );
+    if ( ! gfncr_host_supported() ) {
+        add_action( 'admin_notices', 'gfncr_unsupported_dependency_notice' );
+        return;
+    }
     add_action( 'gform_field_standard_settings', 'gfncr_editor_setting', 10, 2 );
     add_action( 'gform_editor_js', 'gfncr_editor_script' );
-    add_filter( 'gform_field_content', 'gfncr_field_content', 10, 5 );
     add_action( 'gform_enqueue_scripts', 'gfncr_enqueue', 10, 2 );
-    add_filter( 'gform_field_validation', 'gfncr_validate_field', 10, 4 );
 }
 
 /** Report a missing host only to users who can manage plugins. */
@@ -39,6 +56,13 @@ function gfncr_missing_dependency_notice(): void {
         return;
     }
     echo '<div class="notice notice-warning"><p>' . esc_html__( 'GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing.', 'gf-native-crop-rotate' ) . '</p></div>';
+}
+
+function gfncr_unsupported_dependency_notice(): void {
+    if ( gfncr_host_supported() || ! current_user_can( 'activate_plugins' ) ) {
+        return;
+    }
+    echo '<div class="notice notice-warning"><p>' . esc_html__( 'GF Native Crop & Rotate is unavailable on this Gravity Forms version. Use a supported host before enabling image editing.', 'gf-native-crop-rotate' ) . '</p></div>';
 }
 
 /** Avoid truthy string "false" enabling a field from malformed imports. */
@@ -78,7 +102,11 @@ function gfncr_editor_setting( $position, $form_id ): void {
 function gfncr_editor_script(): void {
     ?>
     <script>
-    fieldSettings.fileupload += ', .gfncr_setting';
+    // Do not admit new opt-ins when the native editor registration seam is absent.
+    if (typeof gform !== 'undefined' && typeof gform.addFilter === 'function' &&
+        typeof fieldSettings !== 'undefined' && typeof fieldSettings.fileupload === 'string') {
+        fieldSettings.fileupload += ', .gfncr_setting';
+    }
     function gfncrIsEnabled(field) {
         return !!field && [true, 1, '1'].includes(field.gfncrEnabled);
     }
@@ -100,7 +128,7 @@ function gfncr_editor_script(): void {
         jQuery('#gfncr_enabled').prop('checked', gfncrIsEnabled(field));
     });
     // Also cover changes made after activation; preserve native editor errors and field settings.
-    gform.addFilter('gform_validation_error_form_editor', function(error, form) {
+    if (typeof gform !== 'undefined' && typeof gform.addFilter === 'function') gform.addFilter('gform_validation_error_form_editor', function(error, form) {
         if (error || !form || !Array.isArray(form.fields)) return error;
         if (form.fields.some(field => gfncrIsEnabled(field) && !gfncrIsEligible(field))) {
             return <?php echo wp_json_encode( __( 'Native Crop & Rotate requires native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Resolve the conflict or turn off Crop & Rotate before saving; no field settings were changed.', 'gf-native-crop-rotate' ) ); ?>;
@@ -114,6 +142,9 @@ function gfncr_editor_script(): void {
 function gfncr_field_content( $content, $field, $value, $entry_id, $form_id ) {
     if ( ! gfncr_enabled( $field ) || (int) $entry_id > 0 || ( is_admin() && ! wp_doing_ajax() ) ) {
         return $content;
+    }
+    if ( ! gfncr_host_supported() ) {
+        return $content . '<p role="alert">' . esc_html__( 'Native Crop & Rotate is unavailable on this host. Submission is blocked for this field until a supported host is restored or Crop & Rotate is turned off.', 'gf-native-crop-rotate' ) . '</p>';
     }
     if ( ! gfncr_eligible( $field ) ) {
         return $content . '<p role="alert">' . esc_html__( 'Native Crop & Rotate is unavailable: this field must be native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Submission is blocked until the field configuration is corrected.', 'gf-native-crop-rotate' ) . '</p>';
@@ -138,12 +169,12 @@ function gfncr_field_content( $content, $field, $value, $entry_id, $form_id ) {
 }
 
 function gfncr_enqueue( $form, $is_ajax ): void {
-    if ( empty( $form['fields'] ) || ! is_array( $form['fields'] ) ) {
+    if ( ! gfncr_host_supported() || empty( $form['fields'] ) || ! is_array( $form['fields'] ) ) {
         return;
     }
     foreach ( $form['fields'] as $field ) {
         if ( gfncr_enabled( $field ) && gfncr_eligible( $field ) ) {
-            wp_enqueue_script( 'gfncr-handoff', plugin_dir_url( __FILE__ ) . 'assets/js/handoff.js', array(), '0.1.0-dev', true );
+            wp_enqueue_script( 'gfncr-handoff', plugin_dir_url( __FILE__ ) . 'assets/js/handoff.js', array(), '0.1.1-dev', true );
             break;
         }
     }
@@ -177,7 +208,9 @@ function gfncr_validate_field( $result, $value, $form, $field ) {
     $upload = $_FILES[ 'input_' . $field_id ] ?? null;
     $marker = $_POST[ 'gfncr_confirm_' . $form_id . '_' . $field_id ] ?? null;
     $confirmed = is_string( $marker ) && 'confirmed' === wp_unslash( $marker );
-    if ( ! gfncr_eligible( $field ) ) {
+    if ( ! gfncr_host_supported() ) {
+        $message = __( 'Native Crop & Rotate is unavailable on this host. Submission is blocked for this field until a supported host is restored or Crop & Rotate is turned off.', 'gf-native-crop-rotate' );
+    } elseif ( ! gfncr_eligible( $field ) ) {
         $message = __( 'Native Crop & Rotate requires a native Single File Upload field without GP File Upload Pro or pending Multi-File conversion.', 'gf-native-crop-rotate' );
     } elseif ( is_string( $marker ) && 'pending' === wp_unslash( $marker ) ) {
         // A selected image was removed from FileList for editing; do not silently treat it as untouched.

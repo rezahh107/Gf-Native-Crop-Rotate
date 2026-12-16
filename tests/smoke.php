@@ -48,9 +48,37 @@ $GLOBALS['can_activate_plugins']=false;
 ob_start(); $notice(); $warning=ob_get_clean();
 if ($warning!=='') { throw new RuntimeException('Dependency warning leaked to unauthorized role'); }
 $GLOBALS['can_activate_plugins']=true;
-if (!class_exists('GFForms',false)) { class GFForms {} }
+if (!class_exists('GFForms',false)) { class GFForms { public static $version='3.1.3'; } }
+class GFAPI { public static function get_form($id) {} }
 ob_start(); $notice(); $warning=ob_get_clean();
 if ($warning!=='') { throw new RuntimeException('Dependency warning remained after host became available'); }
+$GLOBALS['hooks']=[];
+foreach (['2.8.9','3.1.2','4.0','invalid',null] as $unsupported) {
+    GFForms::$version=$unsupported;
+    $GLOBALS['hooks']=[];
+    gfncr_bootstrap();
+    if (isset($GLOBALS['hooks']['gform_editor_js']) || isset($GLOBALS['hooks']['gform_enqueue_scripts'])
+        || ($GLOBALS['hooks']['admin_notices']??'')!=='gfncr_unsupported_dependency_notice'
+        || empty($GLOBALS['hooks']['gform_field_validation'])) {
+        throw new RuntimeException('Unsupported host admitted or safety callback missing');
+    }
+    ob_start(); gfncr_unsupported_dependency_notice(); $warning=ob_get_clean();
+    if (!str_contains($warning,'Gravity Forms')) throw new RuntimeException('Unsupported host silent');
+    $on=(object)['id'=>3,'type'=>'fileupload','gfncrEnabled'=>true,'multipleFiles'=>false];
+    $off=clone $on; $off->gfncrEnabled=false;
+    $valid=['is_valid'=>true,'message'=>''];
+    if (str_contains(gfncr_field_content('<input>',$on,'',0,5),'gfncr-editor')
+        || gfncr_validate_field($valid,'',['id'=>5],$on)['is_valid']!==false
+        || gfncr_field_content('<input>',$off,'',0,5)!=='<input>'
+        || gfncr_validate_field($valid,'',['id'=>5],$off)!==$valid) {
+        throw new RuntimeException('Unsupported host failed field isolation or safe rejection');
+    }
+}
+foreach (['3.1.3','3.1.4','3.2.0'] as $candidate) {
+    GFForms::$version=$candidate;
+    if (!gfncr_host_supported()) throw new RuntimeException('Eligible host generation rejected');
+}
+GFForms::$version='3.1.3';
 $GLOBALS['hooks']=[];
 gfncr_bootstrap();
 if (isset($GLOBALS['hooks']['admin_notices'])) { throw new RuntimeException('Healthy host received dependency warning'); }

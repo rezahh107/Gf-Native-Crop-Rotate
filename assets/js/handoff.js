@@ -61,6 +61,14 @@
     const cancel = editor.querySelector('.gfncr-cancel');
     const status = editor.querySelector('.gfncr-status');
     if (!input || input.multiple || !marker || !controls || !confirm) return;
+    if (typeof AbortController !== 'function' || typeof createImageBitmap !== 'function' ||
+        typeof File !== 'function' || typeof DataTransfer !== 'function' ||
+        typeof HTMLCanvasElement === 'undefined' || typeof HTMLCanvasElement.prototype.toBlob !== 'function') {
+      status.textContent = /^fa(?:-|$)/i.test(document.documentElement.lang)
+        ? 'مرورگر شما از ویرایش تصویر پشتیبانی نمی‌کند. از مرورگر دیگری استفاده کنید.'
+        : 'Image editing is unavailable in this browser. Use another supported browser.';
+      return; // Server validation still rejects an unconfirmed new native file.
+    }
     const initialEditor = editor.cloneNode(true); // Plugin-owned markup for input-only replacement.
     // Discard must remain reachable while decode/export fails or is pending.
     controls.after(cancel);
@@ -74,7 +82,7 @@
     preview.style.maxHeight = '100%';
     preview.style.minWidth = '0';
     preview.style.minHeight = '0';
-    const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, url: null, previewTransform: null };
+    const state = { generation: 0, source: null, bitmap: null, edited: null, busy: false, failed: false, assigning: false, angle: 0, previewTransform: null };
     const lifetime = new AbortController();
     let resizeObserver = null;
     function current() { return editor.isConnected && form.contains(editor) && field.contains(input); }
@@ -201,10 +209,8 @@
     function cleanup() {
       state.generation++;
       if (state.bitmap) state.bitmap.close();
-      if (state.url) URL.revokeObjectURL(state.url);
       state.bitmap = null;
       preview.removeAttribute('src');
-      state.url = null;
       state.source = null;
       state.edited = null;
       state.busy = false;
@@ -281,8 +287,22 @@
           throw new Error('Image exceeds the decoder budget.');
         }
         state.bitmap = bitmap;
-        state.url = URL.createObjectURL(picked);
-        preview.src = state.url;
+        // Only the processing bitmap retains full source resolution. Derive a bounded
+        // preview from the same oriented pixels, not another decode of the input file.
+        const previewCanvas = document.createElement('canvas');
+        const previewScale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
+        previewCanvas.width = Math.max(1, Math.round(bitmap.width * previewScale));
+        previewCanvas.height = Math.max(1, Math.round(bitmap.height * previewScale));
+        try {
+          const previewContext = previewCanvas.getContext('2d');
+          if (!previewContext) throw new Error('Preview canvas unavailable');
+          previewContext.drawImage(bitmap, 0, 0, previewCanvas.width, previewCanvas.height);
+          const previewData = previewCanvas.toDataURL('image/png');
+          if (!previewData.startsWith('data:image/png;base64,')) throw new Error('Preview export failed');
+          preview.src = previewData;
+        } finally {
+          previewCanvas.width = previewCanvas.height = 0;
+        }
         controls.hidden = false;
         crop.value = '75';
         cropHeight.value = '75';
@@ -292,8 +312,11 @@
         message(labelText('Select the crop area, rotate if needed, then confirm.', 'ناحیه برش را مشخص کنید، در صورت نیاز بچرخانید و سپس تأیید کنید.'));
       } catch (error) {
         if (gen !== state.generation) return;
-        state.source = null;
+        // A failure after decoding must release pixels and keep the mandatory field pending.
+        cleanup();
         state.failed = true;
+        marker.value = 'pending';
+        cancel.hidden = false;
         message(labelText('Could not open this image. Select a valid JPG/PNG within 6000 pixels per edge and 16 megapixels.', 'تصویر باز نشد. یک JPG یا PNG معتبر با حداکثر ۶۰۰۰ پیکسل در هر ضلع و ۱۶ مگاپیکسل انتخاب کنید.'));
       }
     }, {signal: lifetime.signal});
@@ -369,8 +392,6 @@
         // Release source pixels once the native input owns the confirmed File.
         state.bitmap.close();
         state.bitmap = null;
-        if (state.url) URL.revokeObjectURL(state.url);
-        state.url = null;
         preview.removeAttribute('src');
         state.source = null;
         state.edited = edited;

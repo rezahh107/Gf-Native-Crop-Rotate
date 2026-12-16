@@ -1,5 +1,5 @@
 msgid ""
-msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.0-dev\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
+msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.1-dev\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing."
 msgstr "افزونه GF Native Crop & Rotate به دلیل غیرفعال بودن Gravity Forms در حال حاضر کار نمی‌کند. برای فعال شدن ویرایش تصویر، Gravity Forms را فعال کنید."
@@ -42,3 +42,9 @@ msgstr "پیش از ارسال دوباره، برش تصویر را تأیید 
 
 msgid "Select and confirm a valid JPEG or PNG image."
 msgstr "یک تصویر معتبر JPEG یا PNG انتخاب و برش آن را تأیید کنید."
+
+msgid "GF Native Crop & Rotate is unavailable on this Gravity Forms version. Use a supported host before enabling image editing."
+msgstr "برش و چرخش بومی در این نسخه Gravity Forms در دسترس نیست. پیش از فعال‌سازی ویرایش تصویر، از میزبان پشتیبانی‌شده استفاده کنید."
+
+msgid "Native Crop & Rotate is unavailable on this host. Submission is blocked for this field until a supported host is restored or Crop & Rotate is turned off."
+msgstr "برش و چرخش بومی در این میزبان در دسترس نیست. تا بازگرداندن میزبان پشتیبانی‌شده یا غیرفعال‌کردن برش و چرخش، ارسال این فیلد مسدود است."
