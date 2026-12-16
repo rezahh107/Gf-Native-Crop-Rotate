@@ -35,6 +35,11 @@ po=dict((json.loads(k),json.loads(v)) for k,v in re.findall(r'^msgid (.+)\nmsgst
 with base.with_suffix('.mo').open('rb') as f: mo=gettext.GNUTranslations(f)
 assert keys and set(po)-{''}==keys and set(mo._catalog)-{''}==keys
 assert all(po[k] and po[k]!=k and mo.gettext(k)==po[k] for k in keys)
+version = re.search(r'(?m)^\s*\*\s*Version:\s*(\S+)\s*$', source).group(1)
+assert re.findall(r"wp_enqueue_script\(\s*'gfncr-handoff'.*?,\s*'([^']+)'\s*,\s*true\s*\)", source)==[version]
+assert mo.info()['project-id-version']=='GF Native Crop & Rotate '+version
+assert ('Project-Id-Version: GF Native Crop & Rotate '+version+'\\n') in base.with_suffix('.po').read_text(encoding='utf-8')
+print('Version metadata and asset cache PASS',version)
 print('Persian translation catalog PASS',len(keys),'strings')
 PYVERIFY
 sh scripts/package.sh "$tmp/plugin.zip"

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1]
+
+First official version of GF Native Crop & Rotate. Native single-file crop confirmation, rotation, selective optimization, Persian support, safe host admission and bounded upgrade/preservation qualification. No functional change from the accepted development baseline; stable version metadata and GPL-2.0-or-later license.
+
 ## [0.1.1-dev]
 
 - Preserve Gravity Forms native single-file upload, validation, storage and Entry ownership.

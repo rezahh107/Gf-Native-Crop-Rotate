@@ -307,6 +307,29 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(self.remote.saved)
         self.assertTrue(self.remote.items[0]["draft"])
 
+    def test_explicit_publication_trigger_identity(self):
+        source, digest = "a"*40, "b"*64
+        env={"GITHUB_REPOSITORY":r.REPO,"GITHUB_SHA":source,"GITHUB_EVENT_NAME":"push",
+             "GITHUB_REF":"refs/heads/publish/v1.0.0/"+source+"/"+digest}
+        r.publication_context(env,"1.0.0",source,digest)
+        for override in ({"GITHUB_REF":"refs/heads/main"},{"GITHUB_SHA":"c"*40},
+                         {"GITHUB_EVENT_NAME":"pull_request"},{"GITHUB_REPOSITORY":"other/repo"},
+                         {"GITHUB_REF":"refs/heads/publish/v1.0.1/"+source+"/"+digest}):
+            with self.assertRaises(r.Hold):
+                r.publication_context(dict(env,**override),"1.0.0",source,digest)
+        with self.assertRaises(r.Hold):
+            r.publication_context(env,"1.0.0",source,"c"*64)
+        manual=dict(env,GITHUB_EVENT_NAME="workflow_dispatch",GITHUB_REF="refs/heads/main")
+        with self.assertRaises(r.Hold):
+            r.publication_context(manual,"1.0.0",source,digest)
+        r.publication_context(dict(manual,GFNCR_PUBLICATION_ENABLED="true"),"1.0.0",source,digest)
+
+    def test_actual_release_metadata_and_wrong_version(self):
+        version=r.header((ROOT/r.PHP).read_bytes())
+        r.verify_release_metadata(ROOT,version,not version.endswith("-dev"))
+        with self.assertRaises(r.Hold):
+            r.verify_release_metadata(ROOT,"9.9.9",True)
+
 
 if __name__=="__main__":
     unittest.main(verbosity=2)

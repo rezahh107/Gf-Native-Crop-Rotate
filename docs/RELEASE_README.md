@@ -13,3 +13,7 @@ Demonstrated host: WordPress 7.2, PHP 8.3.37, Gravity Forms 3.1.3, File Upload P
 ## Upgrade and recovery
 
 Keep the previous verified ZIP and a current backup. Upgrade using WordPress's native plugin replacement; verify the installed version, existing fields and a synthetic submission before use. To disable enhancement, turn off the per-field setting and save. If necessary deactivate the plugin and replace it with a previously verified ZIP. Enforcement is absent while inactive. Do not delete Entries or change their storage model to recover. Restore backups only through an authorized data-safe recovery plan. Do not assume unrelated versions or migrations are reversible.
+
+## License and source
+
+Copyright (C) 2026 GF Native Crop & Rotate contributors. This software may be redistributed and/or modified under the GNU General Public License, version 2 or (at your option) any later version (GPL-2.0-or-later). It is provided without warranty; see LICENSE. Complete corresponding source, including the editable Persian translation and build scripts, is available in the matching tag at https://github.com/rezahh107/Gf-Native-Crop-Rotate. Gravity Forms and optional integrations are separately obtained products and are not included or relicensed by this distribution.

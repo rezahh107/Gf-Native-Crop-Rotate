@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """GFNCR release lifecycle. Only the explicit publish command may mutate GitHub."""
 import argparse
+import gettext
 import hashlib
 import json
 import os
@@ -238,8 +239,12 @@ def qualification(root, api):
     require(re.search(r"(?m)^\s+ref:\s*"+subject+r"\s*$", workflow), "lab does not pin runtime subject")
     require(record["step"] in workflow, "lab step not in pinned workflow")
     api.lab_evidence(record)
-    return {"runtime_subject": subject, "authentic_run": record["run_id"],
-            "scope": record["scope"], "reuse": "runtime bytes identical except PHP Version header if changed"}
+    evidence = {"runtime_subject": subject, "authentic_run": record["run_id"],
+                "scope": record["scope"], "reuse": "runtime bytes identical except PHP Version header if changed"}
+    if "package_sha256" in record:
+        require(DIGEST.fullmatch(record["package_sha256"]), "invalid installed package digest")
+        evidence["tested_zip_sha256"] = record["package_sha256"]
+    return evidence
 
 
 def prepare(root, out, api, production=False):
@@ -267,6 +272,8 @@ def prepare(root, out, api, production=False):
     archive = out/filename
     command("sh", "scripts/package.sh", str(archive), "release" if production else "release-preview", cwd=root)
     digest = check_zip(archive, members)
+    if "tested_zip_sha256" in evidence:
+        evidence["exact_zip_installed"] = digest == evidence["tested_zip_sha256"]
     manifest = {"schema": 1, "product": "GF Native Crop & Rotate", "version": version,
                 "source": source, "tree": tree, "filename": filename, "sha256": digest,
                 "size": archive.stat().st_size, "members": {p:sha(b) for p,b in sorted(members.items())},
@@ -409,9 +416,45 @@ def recover(root, api, version, out):
     return manifest
 
 
+def publication_context(env, version, source, digest):
+    stable_tuple(version)
+    require(source and SHA.fullmatch(source) and digest and DIGEST.fullmatch(digest),
+            "exact integrated source and qualified ZIP digest required")
+    require(env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_SHA") == source,
+            "wrong publication repository or event SHA")
+    event, ref = env.get("GITHUB_EVENT_NAME"), env.get("GITHUB_REF")
+    if event == "workflow_dispatch":
+        require(ref == "refs/heads/main" and env.get("GFNCR_PUBLICATION_ENABLED") == "true",
+                "manual publication not enabled")
+    elif event == "push":
+        require(ref == f"refs/heads/publish/v{version}/{source}/{digest}",
+                "publication ref must bind version, exact integrated SHA and qualified ZIP digest")
+    else:
+        raise Hold("publication requires an explicit supported trigger")
+
+
+def verify_release_metadata(root, version, production):
+    php = (root/PHP).read_text(encoding="utf-8")
+    assets = re.findall(r"wp_enqueue_script\(\s*'gfncr-handoff'.*?,\s*'([^']+)'\s*,\s*true\s*\)", php)
+    require(assets == [version], "asset cache version mismatch")
+    base = root/"languages/gf-native-crop-rotate-fa_IR"
+    with base.with_suffix(".mo").open("rb") as stream:
+        require(gettext.GNUTranslations(stream).info().get("project-id-version") == "GF Native Crop & Rotate "+version,
+                "compiled translation version mismatch")
+    require(("Project-Id-Version: GF Native Crop & Rotate "+version+"\\n") in base.with_suffix(".po").read_text(encoding="utf-8"),
+            "translation source version mismatch")
+    if production:
+        require(re.search(r"(?m)^\s*\*\s*License:\s*GPL-2\.0-or-later\s*$", php),
+                "Owner-selected GPL-2.0-or-later metadata missing")
+        require("GPL-2.0-or-later" in (root/"docs/RELEASE_README.md").read_text(),
+                "consumer license grant missing")
+        require((root/"LICENSE").read_text().startswith("GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"),
+                "GPL license text missing")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["prepare", "publish", "next", "evidence", "recover"])
+    parser.add_argument("mode", choices=["prepare", "publish", "next", "evidence", "recover", "version"])
     parser.add_argument("--out", type=Path)
     parser.add_argument("--source")
     parser.add_argument("--digest")
@@ -424,6 +467,9 @@ def main():
     args = parser.parse_args()
     if args.mode == "next":
         print(next_version(args.previous, args.intent))
+        return
+    if args.mode == "version":
+        print(header((ROOT/PHP).read_bytes()))
         return
     api = GitHub()
     if args.mode == "evidence":
@@ -439,12 +485,9 @@ def main():
         return
     version = header((ROOT/PHP).read_bytes())
     production = not version.endswith("-dev")
+    verify_release_metadata(ROOT, version, production)
     if args.mode == "publish":
-        require(os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-                and os.environ.get("GITHUB_REF") == "refs/heads/main"
-                and os.environ.get("GFNCR_PUBLICATION_ENABLED") == "true", "publication not enabled")
-        require(args.source and SHA.fullmatch(args.source) and args.digest and DIGEST.fullmatch(args.digest),
-                "exact integrated source and qualified ZIP digest required")
+        publication_context(os.environ, version, args.source, args.digest)
         require(production, "dev version cannot publish")
     manifest, release_notes = prepare(ROOT, args.out.resolve(), api, production)
     print("GFNCR_CANDIDATE "+json.dumps(manifest, sort_keys=True))

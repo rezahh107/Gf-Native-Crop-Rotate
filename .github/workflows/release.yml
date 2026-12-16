@@ -10,13 +10,16 @@ on:
         description: ZIP SHA-256 from successful exact Main Foundation run
         required: true
         type: string
+  push:
+    branches:
+      - 'publish/**'
 permissions: {}
 concurrency:
   group: gfncr-publication
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/main' && vars.GFNCR_PUBLICATION_ENABLED == 'true'
+    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.GFNCR_PUBLICATION_ENABLED == 'true') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/publish/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -36,5 +39,29 @@ jobs:
           EXPECTED_DIGEST: ${{ inputs.digest }}
         run: |
           set -eu
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            ref="${GITHUB_REF#refs/heads/publish/}"
+            IFS=/ read -r version EXPECTED_SOURCE EXPECTED_DIGEST extra <<< "$ref"
+            test -z "$extra"
+          fi
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
           python3 scripts/release.py publish --out "$RUNNER_TEMP/gfncr-release" --source "$EXPECTED_SOURCE" --digest "$EXPECTED_DIGEST"
+  recover:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Recover published package through public consumer channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="$(python3 scripts/release.py version)"
+          python3 scripts/release.py recover --version "$version" --out "$RUNNER_TEMP/recovered-release"

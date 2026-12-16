@@ -1,5 +1,5 @@
 msgid ""
-msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.1-dev\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
+msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.1\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing."
 msgstr "افزونه GF Native Crop & Rotate به دلیل غیرفعال بودن Gravity Forms در حال حاضر کار نمی‌کند. برای فعال شدن ویرایش تصویر، Gravity Forms را فعال کنید."
