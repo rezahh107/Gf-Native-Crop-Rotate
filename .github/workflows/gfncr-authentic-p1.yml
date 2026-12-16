@@ -217,7 +217,7 @@ jobs:
           curl --fail -sS -o /dev/null http://127.0.0.1:8080/wp-content/plugins/gf-native-crop-rotate/assets/js/handoff.js
           curl --fail -sS -o /dev/null http://127.0.0.1:8080/wp-includes/js/jquery/jquery.min.js
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
-          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
           echo 'REAL_HTTP_AND_CHROMIUM_STARTED'
       - name: Exercise real native postback and negative original bypass
@@ -308,7 +308,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node --check tests/authentic-lab/demo-connect.cjs
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
-          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
       - name: Checkout current exact product for packaging
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -328,9 +328,11 @@ jobs:
           echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Fresh fixture distinct field attribution, browser families and configuration lifecycle
+      - name: Resume only unrun browser families and invalid editor controls
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
+          GFNCR_DEMO_REUSE_TAG: '49762015701-1'
+          GFNCR_DEMO_ONLY_REMAINING: '1'
         run: node tests/authentic-lab/demo-connect.cjs

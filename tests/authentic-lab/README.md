@@ -1,3 +1,21 @@
+# Authentic GF laboratory — current operational route (2026-12-16)
+
+The authorized disposable Demo route is now operational. Do not execute or rehost the held modified Gravity Forms 3.1.1.1 archive. Historical notes below are retained for provenance, not current provisioning instructions.
+
+- Product runtime subject: `16d10cb33a1b97044950eb5affaef41e78b87324` (installed ZIP SHA-256 `f3d5b75567e410114c210098dd3d1241d2eac1c0ac373fd8ade85cf4ca518a7d`). Product documentation revision `31afc70ce23ab719b38a7f2bff27707c93b6ddf1` has identical PHP, JS and MO blobs. Do not treat that as a new installed ZIP.
+- Use only a genuine authorized disposable WordPress/GF host, no production data. The existing `gfncr-authentic-qualification` environment is restricted to `lab/authentic-pr2-gf`; three existing Demo secrets are URL, username, password. No secret values in Git, logs, artifacts or screenshots. Host boundary is same-origin.
+- The trusted branch push executes the Demo job; the separate manual package job is not the selected path. Keep the product ref pinned; check installed exact runtime identity and build. If the plugin is absent, the native install procedure at [run 49746861071](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49746861071) and [its exact script](https://github.com/rezahh107/Gf-Native-Crop-Rotate/blob/1ca75768f8a0484607d2c32036e761628890f406/tests/authentic-lab/demo-connect.cjs) is retained. The current runner requires the exact already-installed active candidate and never overwrites it.
+- Reusable fixture path in `demo-connect.cjs`: without `GFNCR_DEMO_REUSE_TAG` and `GFNCR_DEMO_ONLY_REMAINING`, create a unique synthetic form and public page keyed by Actions run ID/attempt; no hardcoded fixture IDs in the fresh path. Verify exact field schema, disable notifications by empty synthetic definition, use unique receipt key per submission, read actual Entry through authenticated native REST and verify per-field independent hashes. Do not blindly rerun a write. Reuse tag is a bounded recovery option, not a way to claim a fresh fixture. The current workflow selects only the remaining unrun cases on the proven form 24; remove the two recovery env lines in a later intentionally requested fresh qualification. No new account or infrastructure needed.
+- Reuse independent successful outcomes, not overall job color. Existing precise test source commits and run IDs:
+  - 49753457603 (`b3bc4f4`): genuine preview postback and negative original; Entry 2223.
+  - 49755429029 (`2b775a8`): anonymous public postback, iframe and modern Ajax; Entries 2224–2226.
+  - 49756541485 (`0b7089f`): native temporary retry, FUP 1.5.17 coexistence, Entry 2227, deactivate/reactivate preservation.
+  - 49758464451 (`0b85f00`): native REST shape and bytes, not raw database JSON.
+  - 49759363746 (`5e98e42`): natural editor save readback and combined invalid runtime rejection.
+  - [49762015701](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49762015701) (`6c540ca`): independently provisioned form 24/page 948; Entry 2228 with three DISTINCT hashes; native duplicate 25, export/import 26, natural OFF/ON of form 20. Firefox/WebKit NOT_RUN: browser installer was mistakenly changed in the inactive package job, not the Demo job. Correct the actual Demo job, not product code. Subsequent recovery must not repeat these successes.
+- Runtime evidence is scoped to GF 3.1.3, the actual installed subject and observed browser versions; record WP/PHP/database where observable, do not infer them from the historical local lab. Distinguish mobile viewport simulation from physical device testing.
+- License/publication remain reserved. No proprietary assets are added or published. The following original P1 notes are historical.
+
 # Authentic Gravity Forms P1 laboratory (separate from PR #2)
 
 ## Current continuation — 2026-12-15 (NOT_RUN)
