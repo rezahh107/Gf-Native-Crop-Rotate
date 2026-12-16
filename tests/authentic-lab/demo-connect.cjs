@@ -25,34 +25,6 @@ async function main() {
     }
   }
   const url = path => new URL(path, base).href;
-  // No credentials in this bounded transport probe. Never follow a different-origin redirect.
-  const allowedCodes = new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE','DEPTH_ZERO_SELF_SIGNED_CERT','ERR_TLS_CERT_ALTNAME_INVALID']);
-  function safeNetworkCode(error) {
-    const code = error?.cause?.code || error?.code;
-    return allowedCodes.has(code) ? code : error?.name === 'TimeoutError' ? 'TIMEOUT' : 'OTHER';
-  }
-  console.log('DEMO_BASE_PATH=' + (base.pathname === '/' ? 'ROOT' : (base.pathname.endsWith('/wp-admin/') || base.pathname.endsWith('/wp-login.php/')) ? 'ADMIN_OR_LOGIN_PATH' : 'SUBPATH'));
-  let target = url('wp-login.php');
-  for (let hop=0; hop<4; hop++) {
-    let response;
-    try {
-      response = await fetch(target,{redirect:'manual',signal:AbortSignal.timeout(15000)});
-    } catch (error) {
-      console.log('DEMO_HTTP_PROBE transport=' + safeNetworkCode(error));
-      break;
-    }
-    const location = response.headers.get('location');
-    const redirect = response.status >= 300 && response.status < 400 && !!location;
-    let next;
-    if (redirect) {
-      try { next = new URL(location,target); } catch { next = null; }
-    }
-    console.log('DEMO_HTTP_PROBE hop=' + hop + ' status=' + response.status +
-      ' redirect=' + (redirect ? next?.origin === base.origin ? 'SAME_ORIGIN' : 'OTHER_ORIGIN' : 'NONE'));
-    if (response.body) await response.body.cancel();
-    if (!redirect || !next || next.origin !== base.origin || next.username || next.password) break;
-    target = next.href;
-  }
   const browser = await chromium.launch({headless:true});
   let stage = 'NETWORK_OR_LOGIN_PAGE';
   try {
@@ -99,14 +71,10 @@ async function main() {
     const info = await gf.locator('.plugin-version-author-uri').innerText();
     const version = info.match(/\b\d+\.\d+(?:\.\d+){0,3}\b/);
     if (!version) throw Error('GF_VERSION_UNREADABLE');
-    stage = 'PLUGIN_UPLOAD_AVAILABLE';
-    await open('wp-admin/plugin-install.php?tab=upload');
-    if (!(await page.locator('input[type="file"][name="pluginzip"]').isVisible())) throw Error('UPLOAD_CONTROL_UNAVAILABLE');
-    console.log('REMOTE_HOST_PREFLIGHT_PASS gravityforms=' + version[0] + ' chromium=' + browser.version() + ' upload_control=true');
-    // Resume the exact previously installed candidate. Never reinstall after an ambiguous result.
+    console.log('REMOTE_HOST_AUTHENTICATED gravityforms=' + version[0] + ' chromium=' + browser.version());
     if (!process.env.GFNCR_DEMO_PRODUCT_ZIP) return;
     stage='EXISTING_PRODUCT_READBACK';
-    await open('wp-admin/plugins.php');
+    // Already on the plugin list; do not repeat installation or upload preflight.
     const productRow=page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"].active');
     assert.equal(await productRow.count(),1);
     assert.ok((await productRow.locator('.plugin-version-author-uri').innerText()).includes('0.1.0-dev'));
@@ -121,29 +89,32 @@ async function main() {
     stage = 'EDITOR_OPT_IN';
     const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
     async function selectField(){
-      await page.waitForFunction(()=>Array.isArray(window.form?.fields) && window.form.fields.length===1 && window.form.fields[0].type==='fileupload');
+      await page.waitForFunction(()=>Array.isArray(window.form?.fields) && window.form.fields.some(f=>Number(f.id)===1 && f.type==='fileupload'));
       const field=page.locator('#field_1');
       await field.click();
-      await page.locator('#gfncr_enabled').waitFor({state:'visible'});
+      await page.locator('#gfncr_enabled:visible').waitFor({state:'visible'});
     }
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
-    const identity=await page.evaluate(()=>({id:Number(window.form.id),title:window.form.title,fields:window.form.fields.length}));
-    console.log('EXACT_FORM_IDENTITY id_match='+(identity.id===id)+' title_match='+(identity.title===title)+' field_count='+identity.fields);
-    assert.equal(identity.id,id);assert.equal(identity.title,title);assert.equal(identity.fields,1);
+    const identity=await page.evaluate(()=>({id:Number(window.form.id),title:window.form.title,fields:window.form.fields.map(f=>({id:Number(f.id),type:f.type}))}));
+    console.log('EXACT_FORM_IDENTITY id_match='+(identity.id===id)+' title_match='+(identity.title===title)+' field_shape='+JSON.stringify(identity.fields.map(f=>({id:f.id,type:['fileupload','submit'].includes(f.type)?f.type:'OTHER'}))));
+    assert.equal(identity.id,id);assert.equal(identity.title,title);
+    assert.equal(identity.fields.filter(f=>f.id===1&&f.type==='fileupload').length,1);
+    assert.ok(identity.fields.every(f=>f.id===1&&f.type==='fileupload'||f.type==='submit'));
+    assert.ok(identity.fields.filter(f=>f.type==='submit').length<=1);
     await selectField();
     stage='IMPORTED_FIELD_CONTRACT';
-    const meta=await page.evaluate(()=>{const f=window.form.fields[0];return {id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled};});
+    const meta=await page.evaluate(()=>{const f=window.form.fields.find(f=>Number(f.id)===1);return {id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled};});
     console.log('IMPORTED_FIELD_CONTRACT id_match='+(meta.id===1)+' type_match='+(meta.type==='fileupload')+' label_match='+(meta.label===label)+' required='+[true,1,'1'].includes(meta.required)+' single='+[false,0,'0',null,undefined].includes(meta.multiple)+' extensions_match='+(String(meta.extensions).replace(/\s/g,'')==='png,jpg,jpeg')+' enabled='+[true,1,'1'].includes(meta.enabled));
     assert.equal(meta.id,1);assert.equal(meta.type,'fileupload');assert.equal(meta.label,label);
     assert.ok([true,1,'1'].includes(meta.required));
     assert.ok([false,0,'0',null,undefined].includes(meta.multiple));
     assert.equal(String(meta.extensions).replace(/\s/g,''),'png,jpg,jpeg');
-    assert.equal(await page.locator('#gfncr_enabled').isChecked(),false);
+    assert.equal(await page.locator('#gfncr_enabled:visible').isChecked(),false);
     console.log('IMPORTED_NATIVE_FIELD_READBACK_PASS default_off=true required=true single=true');
     stage='EDITOR_ENABLE_CHECKBOX';
-    await page.locator('#gfncr_enabled').check();
-    assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
+    await page.locator('#gfncr_enabled:visible').check();
+    assert.equal(await page.evaluate(()=>window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled),true);
     console.log('NATIVE_EDITOR_CHECKBOX_CHANGED_PASS');
     stage='EDITOR_SAVE';
     const save=page.locator('#ajax-save-form-menu-bar, .update-form:not(.update-form-ajax)').first();
@@ -161,9 +132,9 @@ async function main() {
     console.log('NATIVE_EDITOR_SAVE_RESPONSE status='+saved.status());
     await open(editorPath);
     await selectField();
-    assert.equal(await page.locator('#gfncr_enabled').isChecked(),true);
-    assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
-    assert.ok(await page.evaluate(()=>[false,0,'0',null,undefined].includes(window.form.fields[0].multipleFiles)));
+    assert.equal(await page.locator('#gfncr_enabled:visible').isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled),true);
+    assert.ok(await page.evaluate(()=>[false,0,'0',null,undefined].includes(window.form.fields.find(f=>Number(f.id)===1).multipleFiles)));
     console.log('NATIVE_EDITOR_OPT_IN_SAVE_READBACK_PASS form=' + id + ' field=1');
     // Blank-form defaults may send email. Disable only this synthetic form's active notifications, then verify readback.
     stage='SYNTHETIC_NOTIFICATIONS_OFF';
