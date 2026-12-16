@@ -306,33 +306,20 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node --check tests/authentic-lab/demo-upgrade.cjs
+          node --check tests/authentic-lab/demo-connect.cjs
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
           "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
       - name: Checkout current exact product for packaging
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892
+          ref: cd5c4796f0ad9cd712dfdceb503a4340f3fa48b4
           path: demo-subject
           persist-credentials: false
-      - name: Checkout installed baseline for identity and differential proof
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
-          path: demo-previous
-          persist-credentials: false
-      - name: Verify corrected subject and real-browser preview before host mutation
-        run: |
-          set -eu
-          test "$(git -C demo-subject rev-parse HEAD)" = "2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892"
-          test "$(git -C demo-previous rev-parse HEAD)" = "16d10cb33a1b97044950eb5affaef41e78b87324"
-          (cd demo-subject && sh scripts/verify.sh)
-          node demo-subject/tests/browser_preview_budget.cjs demo-previous/assets/js/handoff.js
       - name: Package exact current product and synthetic input (no credentials)
         run: |
           set -eu
-          test "$(git -C demo-subject rev-parse HEAD)" = "2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892"
+          test "$(git -C demo-subject rev-parse HEAD)" = "cd5c4796f0ad9cd712dfdceb503a4340f3fa48b4"
           sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip"
           unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
           python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
@@ -342,11 +329,10 @@ jobs:
           echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_PHP=$GITHUB_WORKSPACE/demo-subject/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_MO=$GITHUB_WORKSPACE/demo-subject/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
-          echo "GFNCR_DEMO_OLD_JS=$GITHUB_WORKSPACE/demo-previous/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Preserve legacy fixture, upgrade exact ZIP and qualify affected real-host paths
+      - name: Verify exact installed runtime and exercise fresh synthetic fixtures
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
-        run: node tests/authentic-lab/demo-upgrade.cjs
+        run: node tests/authentic-lab/demo-connect.cjs

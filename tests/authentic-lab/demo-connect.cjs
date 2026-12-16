@@ -77,11 +77,23 @@ async function main() {
     // Already on the plugin list; do not repeat installation or upload preflight.
     const productRow=page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"].active');
     assert.equal(await productRow.count(),1);
-    assert.ok((await productRow.locator('.plugin-version-author-uri').innerText()).includes('0.1.0-dev'));
+    const expectedPhp=readFileSync(process.env.GFNCR_DEMO_PRODUCT_PHP,'utf8');
+    const expectedVersion=expectedPhp.match(/^\s*\*?\s*Version:\s*([^\s]+)\s*$/m)?.[1];
+    assert.ok(expectedVersion);
+    assert.ok((await productRow.locator('.plugin-version-author-uri').innerText()).includes(expectedVersion));
     const directAsset=await context.request.get(url('wp-content/plugins/gf-native-crop-rotate/assets/js/handoff.js'),{maxRedirects:0});
     assert.ok(directAsset.ok());
     assert.equal(hash(await directAsset.body()),hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_JS)));
-    console.log('INSTALLED_PRODUCT_READBACK_PASS prior_native_install=true served_js_match=true');
+    stage='EXISTING_PRODUCT_PHP_MO_READBACK';
+    const plugin='gf-native-crop-rotate/gf-native-crop-rotate.php';
+    await open('wp-admin/plugin-editor.php?file='+encodeURIComponent(plugin)+'&plugin='+encodeURIComponent(plugin));
+    const textarea=page.locator('textarea#newcontent');
+    assert.equal(await textarea.count(),1);
+    assert.equal(await textarea.inputValue(),expectedPhp);
+    const mo=await context.request.get(url('wp-content/plugins/gf-native-crop-rotate/languages/gf-native-crop-rotate-fa_IR.mo'),{maxRedirects:0});
+    assert.ok(mo.ok());
+    assert.equal(hash(await mo.body()),hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_MO)));
+    console.log('INSTALLED_PRODUCT_READBACK_PASS version='+expectedVersion+' php_js_mo_match=true');
     // Retain already-proven fixture and Entry; independent tests do not depend on editor UI.
     const failures=[];
     async function test(name,fn){
