@@ -13,6 +13,34 @@ async function main() {
       base.hostname.endsWith('.localhost') || base.hostname.endsWith('.local')) throw Error('INVALID_DEMO_BASE_URL');
   base.pathname = base.pathname.replace(/\/+$/, '') + '/';
   const url = path => new URL(path, base).href;
+  // No credentials in this bounded transport probe. Never follow a different-origin redirect.
+  const allowedCodes = new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE','DEPTH_ZERO_SELF_SIGNED_CERT','ERR_TLS_CERT_ALTNAME_INVALID']);
+  function safeNetworkCode(error) {
+    const code = error?.cause?.code || error?.code;
+    return allowedCodes.has(code) ? code : error?.name === 'TimeoutError' ? 'TIMEOUT' : 'OTHER';
+  }
+  console.log('DEMO_BASE_PATH=' + (base.pathname === '/' ? 'ROOT' : /\\/wp-admin\\/$|\\/wp-login\\.php\\/$/.test(base.pathname) ? 'ADMIN_OR_LOGIN_PATH' : 'SUBPATH'));
+  let target = url('wp-login.php');
+  for (let hop=0; hop<4; hop++) {
+    let response;
+    try {
+      response = await fetch(target,{redirect:'manual',signal:AbortSignal.timeout(15000)});
+    } catch (error) {
+      console.log('DEMO_HTTP_PROBE transport=' + safeNetworkCode(error));
+      break;
+    }
+    const location = response.headers.get('location');
+    const redirect = response.status >= 300 && response.status < 400 && !!location;
+    let next;
+    if (redirect) {
+      try { next = new URL(location,target); } catch { next = null; }
+    }
+    console.log('DEMO_HTTP_PROBE hop=' + hop + ' status=' + response.status +
+      ' redirect=' + (redirect ? next?.origin === base.origin ? 'SAME_ORIGIN' : 'OTHER_ORIGIN' : 'NONE'));
+    if (response.body) await response.body.cancel();
+    if (!redirect || !next || next.origin !== base.origin || next.username || next.password) break;
+    target = next.href;
+  }
   const browser = await chromium.launch({headless:true});
   let stage = 'NETWORK_OR_LOGIN_PAGE';
   try {
@@ -26,9 +54,19 @@ async function main() {
     page.setDefaultTimeout(15000);
     const sameOrigin = () => { if (new URL(page.url()).origin !== base.origin) throw Error('WRONG_ORIGIN'); };
     async function open(path) {
-      const response = await page.goto(url(path), {waitUntil:'domcontentloaded',timeout:25000});
+      let response;
+      try {
+        response = await page.goto(url(path), {waitUntil:'commit',timeout:25000});
+      } catch (error) {
+        const match = String(error.message).match(/net::(ERR_[A-Z_]+)/);
+        const permitted = new Set(['ERR_NAME_NOT_RESOLVED','ERR_CONNECTION_TIMED_OUT','ERR_CONNECTION_REFUSED','ERR_CONNECTION_RESET','ERR_CERT_AUTHORITY_INVALID','ERR_CERT_COMMON_NAME_INVALID','ERR_ABORTED','ERR_TIMED_OUT','ERR_BLOCKED_BY_CLIENT','ERR_TOO_MANY_REDIRECTS','ERR_HTTP_RESPONSE_CODE_FAILURE']);
+        console.log('DEMO_BROWSER_NAVIGATION stage=' + stage + ' error=' + (match && permitted.has(match[1]) ? match[1] : error.name === 'TimeoutError' ? 'TIMEOUT' : 'OTHER'));
+        throw Error('NAVIGATION_FAILED');
+      }
       sameOrigin();
+      console.log('DEMO_BROWSER_HTTP stage=' + stage + ' status=' + (response ? response.status() : 0));
       if (!response || !response.ok()) throw Error('HTTP_NOT_OK');
+      await page.waitForLoadState('domcontentloaded',{timeout:15000});
     }
     await open('wp-login.php');
     stage = 'NATIVE_LOGIN_FORM';
