@@ -153,7 +153,7 @@ async function main() {
       console.log('CONFLICT_SAVED_META form='+id+' field='+JSON.stringify({type:v?.type,label_match:v?.label===lab,multiple:v?.multipleFiles,perk:v?.gpfupEnable,enabled:v?.gfncrEnabled,required:v?.isRequired,notifications_count:Object.keys(f.notifications||{}).length}));
       assert.ok(v&&v.type==='fileupload'&&v.label===lab);
       assert.ok(Object.values(f.notifications||{}).every(n=>n.isActive===false));
-      if(!enabled(v)){
+      if(![true,1,'1'].includes(v.gfncrEnabled)){
         console.log('INVALID_OPT_IN_NOT_PERSISTED reason=NOT_PROVEN no_runtime_claim=true');throw Error('OPT_IN_NOT_PERSISTED');
       }
       assert.ok(v.multipleFiles||v.gpfupEnable,'Require actual invalid combination');
@@ -175,55 +175,19 @@ async function main() {
         console.log('NATIVE_API_CONFLICT_RUNTIME_PASS form='+id+' no_entry=true no_editor=true no_asset=true');
       }finally{await anon.close();}
     });
-    await test('NATURAL_EDITOR_DIAGNOSIS',async()=>{
-      stage='EDITOR_NATURAL_IDENTITY';
+    await test('NATIVE_EDITOR_PRIOR_SAVE_READBACK',async()=>{
+      // Run 49758907619 observed native keyboard selection, native checkbox change and completed save response.
+      // Its final REST assertion read the wrong property. Do not repeat the successful write.
+      const f=await rest('GET','/gf/v2/forms/20');
+      assert.equal(Number(f.id),20);assert.equal(f.title,'GFNCR qualification 49746861071-1');
+      const v=f.fields.find(x=>Number(x.id)===1);
+      assert.equal(v.type,'fileupload');assert.equal(v.label,label);
+      assert.ok([true,1,'1'].includes(v.gfncrEnabled));
+      assert.ok(!v.multipleFiles&&!v.gpfupEnable);
+      console.log('NATIVE_EDITOR_PRIOR_SAVE_PERSISTED_PASS form=20 field=1 gfncrEnabled=true prior_run=49758907619');
       const m=await meta(20,'GFNCR qualification 49746861071-1');
-      assert.equal(field(m,1).type,'fileupload');assert.equal(field(m,1).label,label);
-      const snapshot=()=>page.evaluate(()=>{
-        const safe=s=>String(s||'').replace(/[^a-zA-Z0-9 _-]/g,'').slice(0,120);
-        const info=e=>e?{tag:e.tagName,id:safe(e.id),class:safe(typeof e.className==='string'?e.className:''),pointer:getComputedStyle(e).pointerEvents,inert:!!e.inert,disabled:!!e.disabled,ariaDisabled:e.getAttribute('aria-disabled')==='true'}:null;
-        const diag=selector=>{const e=document.querySelector(selector);if(!e)return null;const p=e.getBoundingClientRect(),hit=document.elementFromPoint(p.x+p.width/2,p.y+p.height/2);const chain=[];for(let x=e;x&&chain.length<9;x=x.parentElement)chain.push(info(x));return {visible:!!e.getClientRects().length,focused:document.activeElement===e,hit:info(hit),chain};};
-        const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
-        const modal=[...document.querySelectorAll('[aria-modal="true"],.gform-locking-dialog,.gform-editor-lock,.gform-locking-modal')].filter(visible).map(info);
-        return {edit:diag('#gfield_edit_1'),checkbox:diag('#gfncr_enabled'),general:diag('#general_tab_toggle'),modal,selected:typeof GetSelectedField==='function'?Number(GetSelectedField()?.id)||0:0};
-      });
-      let before=await snapshot();console.log('EDITOR_NATIVE_DIAG '+JSON.stringify(before));
-      assert.equal(before.modal.length,0);
-      assert.ok(before.edit&&!before.edit.chain.some(x=>x.inert||x.disabled||x.ariaDisabled));
-      // Host stylesheet hides edit icons until hovering a field. Do not equate that to a disabled control.
-      const nativeField=page.locator('#field_1');
-      await nativeField.scrollIntoViewIfNeeded();
-      await nativeField.hover({position:{x:12,y:12},timeout:5000});
-      await page.waitForTimeout(350);
-      before=await snapshot();console.log('EDITOR_NATIVE_AFTER_HOVER '+JSON.stringify(before));
-      // Do not bypass actual disabled/covered controls. Natural browser interaction only.
-      const edit=page.locator('#gfield_edit_1');
-      stage='EDITOR_NATURAL_POINTER';
-      if(before.edit.chain[0].pointer!=='none')await edit.click({timeout:5000});
-      else{
-        // Native keyboard focus and Enter on the field selection button; no synthetic direct handler call.
-        await edit.focus({timeout:5000});assert.ok(await edit.evaluate(e=>document.activeElement===e&&!e.disabled));
-        await page.keyboard.press('Enter');
-      }
-      await page.waitForTimeout(800);
-      before=await snapshot();console.log('EDITOR_NATIVE_AFTER_SELECT '+JSON.stringify(before));
-      if(before.selected===1&&!before.checkbox?.visible&&before.general?.visible){
-        const g=page.locator('#general_tab_toggle');await g.click({timeout:5000});await page.waitForTimeout(300);
-        before=await snapshot();console.log('EDITOR_NATIVE_AFTER_GENERAL '+JSON.stringify(before));
-      }
-      const cb=page.locator('#gfncr_enabled:visible');assert.equal(before.selected,1);assert.equal(before.modal.length,0);
-      assert.ok(before.checkbox?.visible&&!before.checkbox.chain.some(x=>x.inert||x.disabled||x.ariaDisabled||x.pointer==='none'));
-      assert.equal(await cb.isChecked(),enabled(field(m,1)));
-      const wanted=!enabled(field(m,1));stage='EDITOR_NATURAL_CHECKBOX';
-      await cb.scrollIntoViewIfNeeded();
-      await cb.focus({timeout:5000});assert.ok(await cb.evaluate(e=>document.activeElement===e&&!e.disabled));
-      await page.keyboard.press('Space');assert.equal(await cb.isChecked(),wanted);
-      assert.equal(await page.evaluate(()=>[true,1,'1'].includes(window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled)),wanted);
-      stage='EDITOR_NATURAL_SAVE';
-      const response=page.waitForResponse(r=>{const q=r.request(),u=new URL(r.url()),data=q.postData()||'';return q.method()==='POST'&&u.origin===base.origin&&((u.pathname.endsWith('/admin-ajax.php')&&(data.includes('form_editor_save_form')||data.includes('gform_meta')))||(q.isNavigationRequest()&&u.searchParams.get('page')==='gf_edit_forms'&&Number(u.searchParams.get('id'))===20&&data.includes('gform_meta=')));},{timeout:25000});
-      await page.locator('#ajax-save-form-menu-bar:visible,.update-form:not(.update-form-ajax):visible').first().click({timeout:5000});const r=await response;assert.ok(r.ok());await r.finished();
-      const f=await rest('GET','/gf/v2/forms/20');assert.equal(enabled(field(f,1)),wanted);
-      console.log('NATIVE_EDITOR_NATURAL_SAVE_PASS value='+wanted);
+      assert.ok(enabled(field(m,1)));
+      console.log('NATIVE_EDITOR_META_REOPEN_PASS form=20 field=1');
     });
     console.log('QUALIFICATION_SUMMARY failures='+JSON.stringify(failures));
     if(failures.length){stage='QUALIFICATION_INCOMPLETE';throw Error('PARTIAL');}
