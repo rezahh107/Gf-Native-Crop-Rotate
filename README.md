@@ -1,36 +1,67 @@
 # GF Native Crop & Rotate
 
-**Status: repository foundation only — no working crop, rotate, upload integration or saved-Entry behavior yet.** Do not install this development package on a production site expecting image editing.
+**0.1.1-dev — qualified for bounded use on the demonstrated host configuration. Not a public release.**
 
-This independent, lightweight WordPress plugin is intended to enhance **selected native Gravity Forms Single File Upload** fields. The approved user flow is: select one image → crop and optionally rotate by 90° → explicitly confirm → hand the edited `File` back to the **native file input** → allow Gravity Forms to validate, upload, store and associate it with the correct Entry. Conditional image optimization must not degrade already adequate images unnecessarily.
+GFNCR enhances selected native Gravity Forms Single File Upload fields with mandatory crop confirmation, optional 90-degree rotation and conditional image optimization. Gravity Forms remains the sole owner of upload, server validation, file storage, Entry association and confirmation. No separate uploader, database, external processing service or front-end framework is used.
 
-## Authority and non-negotiable boundaries
+## Install and use (authorized test site)
 
-The [Owner-approved product goals G-001–G-012](https://docs.google.com/document/d/11JLV8w9CjWFiL_jQ3Xn2qJr_2k73lUubYx9lLxFXyNI/edit) govern behavior. The [project snapshot](https://docs.google.com/document/d/1BCqOw9_h9YEIEJ7UQ-mOC4-GEyVfYFUQMV6hlwu67-Y/edit) records progress but is not product authority.
+1. Use a disposable or approved test WordPress site with genuine, authorized Gravity Forms active and PHP 8.2 or newer. Back up or use a disposable copy before experimenting with existing forms. The tested host had Gravity Forms 3.1.3 and GP File Upload Pro 1.5.17 active.
+2. In Plugins > Add New > Upload Plugin, select the self-contained GFNCR ZIP, install and activate. There are no Composer, Node or build requirements on the WordPress server.
+3. In Gravity Forms Form Editor, select an actual native File Upload field, leave Multiple Files off, and ensure the same field does not use GP File Upload Pro or have pending conversion. Set suitable native JPG/JPEG/PNG extension, size and required-field settings.
+4. In the field settings, enable **Enable Native Crop & Rotate (single-file only)**, save the form and reopen to verify the setting. The default is off; other fields remain native.
+5. On the embedded form, choose a JPG or PNG, adjust the crop region and optional rotation, confirm, then submit. If editing fails or is cancelled, the original is not silently uploaded. Reselect or retry as appropriate.
+6. Verify the saved file on the correct Gravity Forms Entry. To stop enhancing a field, turn off its option and save. Deactivating GFNCR does not migrate historical values; enforcement is absent while inactive. Preserve the previous ZIP and test data for rollback.
 
-- Opt-in per field, default OFF; eligible only when the field is a **native Single File Upload** (`multipleFiles = false`). Multi-File limited to one file is *not* equivalent; never silently convert it.
-- Crop confirmation is mandatory; manual 90° rotation and conditional optimization are required. A failed, cancelled or incomplete edit must **not** fall back to the unedited original.
-- Gravity Forms owns upload requests, server validation, storage, Entry association and confirmation. No parallel uploader, database or Entry model.
-- GP File Upload Pro may handle other fields, not the same field. Its actual conflict setting must be verified from the licensed version, not guessed.
-- Existing field identities and historical Entry data must never be rewritten implicitly. Preserve Persian/RTL/mobile accessibility and privacy.
-- Cropper.js 1.7.0, Canvas, `File` and `DataTransfer` are **unproven implementation candidates**, not an integration claim. No third-party JavaScript or licensed GF distributions are included here.
+Do not turn on the feature for Multi-File (even maxFiles=1), or change an existing field's storage model as a workaround. Resolve a reported conflict or turn off GFNCR. Use File Upload Pro on other fields if needed.
 
-## What's actually in this repository
+## Product boundaries and current behavior
 
-| Path | Purpose |
-| --- | --- |
-| `gf-native-crop-rotate.php` | WordPress-discoverable plugin header and safe inert bootstrap. Registers **no** hooks. |
-| `scripts/verify.sh` | Single local/CI foundation verification entrypoint. |
-| `tests/smoke.php` | Host-independent header and inert-bootstrap checks; **not** WordPress runtime proof. |
-| `scripts/package.sh` | Explicit-allowlist ZIP builder; currently includes only the plugin entrypoint and README. |
-| `.github/workflows/foundation.yml` | Runs the same verification on PRs and pushes to `main`, with read-only token permission. |
-| `AGENTS.md` | Concise AI-assisted contributor entrypoint; not technical enforcement. |
+- [Owner-approved goals G-001–G-013](https://docs.google.com/document/d/11JLV8w9CjWFiL_jQ3Xn2qJr_2k73lUubYx9lLxFXyNI/edit) govern the product. The [project snapshot](https://docs.google.com/document/d/1BCqOw9_h9YEIEJ7UQ-mOC4-GEyVfYFUQMV6hlwu67-Y/edit) is progress context, not product authority.
+- Native Single File only; explicit per-field opt-in. The editor/save guard and runtime validation recognize Multi-File and same-field File Upload Pro conflicts, including configured dormant flags `gpfupEnable` and `gpfupUpgradeToMultipleFiles`. No silent conversion or historical migration.
+- PNG/JPEG only. The client checks headers before decode: input cap 12 MiB, max edge 6000 px and max 16 million pixels, with a second decoded-dimensions check. Unsupported formats or failed processing produce visible recoverable errors. These limits are conservative admission bounds, not a measured guarantee of memory safety on every device.
+- The movable crop region, independent dimensions, linked aspect ratio option, touch controls and quarter-turn rotation use browser Canvas and native File/DataTransfer. Preview pixels are derived from the already oriented processing bitmap (long edge at most 480 px), avoiding a second full-resolution preview decode; the full-resolution processing bitmap remains the output source. Conditional optimization generates a smaller encoding directly from the source when the initial edited blob exceeds 1 MiB and its long edge exceeds 1200 px, and adopts it only if smaller. Normal JPEG quality is 0.92; optimized JPEG quality is 0.85. PNG transparency is retained. The native GF type and size policies remain authoritative.
+- The original is removed from the native input while editing. Pending work blocks submission; cancellation does not restore original bytes. Controllers retire on replacement, invalidating stale decode/export; resets, disabled/hidden fields, rerenders and native temporary uploads retain their proper lifecycle boundaries.
+- The server preserves GF's own validation failures, rejects observed pending edits and unconfirmed new native uploads, and checks uploaded JPEG/PNG header/type/extension. The client marker is **not** an unforgeable proof of human editing. There is no claim of complete malicious decoder-input defense.
+- Missing Gravity Forms is handled by an admin dependency notice. The conservative admission floor is GF 3.1.3 and the current major API generation (below 4), with a native GFAPI capability check. Later 3.x versions are not claimed qualified merely by admission. Unsupported present hosts get an admin notice and no editor/assets; existing opted-in fields reject through the native field-validation hook where the host actually invokes it. No promise of enforcement on an unknown host lacking that hook. A browser missing necessary editing APIs receives visible feedback. The plugin ships a Persian MO catalog and local language-aware browser controls. Actual locale loading and physical-device behavior must be distinguished from isolated RTL/mobile-viewport evidence.
 
-When genuine runtime integration is implemented, keep PHP host/field logic in a small `includes/` boundary and browser controller/processing under `assets/js/` only as needed. **These directories and scripts do not yet exist**; do not assume missing components are working or add placeholder files. Update the package allowlist and executable verification as implementation grows.
+## Current qualification (2026-12-16)
 
-## Development prerequisites and setup
+Exact runtime subject: `2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892`. [Authentic upgrade and affected-path qualification 49770125393](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49770125393) passed on the authorized disposable Demo, with actual Gravity Forms 3.1.3, File Upload Pro 1.5.17, PersianGravity 5.0.0, Gravity Flow 3.1.0 and GF Bulk Rename Counter 2.4.2 active. The preceding system report on the same host recorded WordPress 7.2, PHP 8.3.37 and DB server 11.4.14. Browser families Chromium 140.0.7339.16, Firefox 141.0 and WebKit 26.0 were exercised in mobile viewports. Chromium also uploaded through FUP on another field of the same form.
 
-For the **foundation checks only**: a POSIX shell, PHP CLI **8.2 or newer**, `zip`, `unzip`, and standard `find`, `diff`, `cmp`, `mktemp` tools. No Composer, Node or licensed plugins are needed to run these checks. The CI runner is Ubuntu 24.04; local PHP versions can differ, so record actual versions.
+- Native ZIP upgrade from 0.1.0-dev to active 0.1.1-dev: package SHA-256 `4e19ada2adfc70a46812eaa4ae8fc1361ca57cc68340536f836c7e3e89797718`. Installed PHP, JS and MO readback matched the exact subject. PHP SHA-256 `efe319a658a7541e93eba1fa9dd52263167202ffd4058a54796adf73d03c3308`, JS `5ae4e6ef36db11cc65f6a1a511c5fb6a844784cc56e1eb13009f8c8dd7dd9016`, MO `2559190e451105d0cb8fa0eeb7bbf0b51a683cd070514af96699a527c4c2cbad`.
+- Synthetic legacy form 27, Entry 2232: native single URL, FUP array and independent saved-file digests preserved; exact API value digest `0ba1409212c508ea688dbf7ba8a9f1819c4da283446dbec88f520b7c004a0313` unchanged after upgrade, natural opt-in and new submissions. Form schema digest unchanged across upgrade, then only expected opt-in changed. This is native API and file evidence, not raw database inspection.
+- Exact old/new product JavaScript browser differential: peak aggregate RSS increase 254.6 versus 151.0 MiB on the exercised workload; output geometry, byte equivalence, EXIF orientation, PNG transparency and preview failure recovery passed. This is not a universal device memory guarantee.
+- [Foundation 49770091965](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49770091965) passed on the exact runtime subject, including the bounded unsupported-host behavior contracts.
+- Previous real postback/iframe/modern AJAX, invalid configuration, FUP isolation, native recovery and GFBRC ALL/NEW evidence is retained for unchanged behavior. New qualification covers affected paths, not a replay of every prior test or an exhaustive audit of the coexisting plugins.
+
+Technical acceptance is bounded to the demonstrated configuration and applicable native browser capabilities. The admission policy (GF 3.1.3 up to, but not including, 4) is not qualification of every 3.x release. Unknown major generations, other host combinations and physical low-memory devices are not asserted supported. Any README-only descendant may inherit this runtime evidence only if PHP, JS and MO are byte-identical; its archive digest differs from the native-upgraded ZIP and must be recorded separately. No production deployment or public distribution is authorized by this verdict.
+
+## Earlier verified runtime baseline (2026-12-16)
+
+The historical, qualified runtime subject is `16d10cb33a1b97044950eb5affaef41e78b87324`. The 0.1.1-dev correction changes PHP and JavaScript; affected-path qualification is recorded above. Its previously installed ZIP SHA-256 is `f3d5b75567e410114c210098dd3d1241d2eac1c0ac373fd8ade85cf4ca518a7d`. Documentation-only revisions must preserve the PHP, JavaScript and MO bytes if they reuse these runtime observations.
+
+| Evidence | Actual scope |
+|---|---|
+| [49746861071](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49746861071) | Native WordPress ZIP installation and activation |
+| [49753457603](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49753457603) | GF 3.1.3 native preview postback: reject unconfirmed original with zero Entry; exact edited PNG persisted in Entry 2223 |
+| [49755429029](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49755429029) | Anonymous embedded postback, iframe and modern Ajax: distinct edited hashes in Entries 2224, 2225, 2226; Chromium 140.0.7339.16 mobile viewport. Modern Ajax selected through the host submission filter in the test browser. |
+| [49756541485](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49756541485) | Mixed native/FUP 1.5.17 fields; validation failure, native temporary recovery, exact files in Entry 2227; deactivate/reactivate preservation. The two unedited file fixtures shared a digest, so this alone does not distinguish their content association. |
+| [49758464451](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49758464451) | Genuine REST entry readback: two single URLs, one multi-file array, exact file bytes; not raw database JSON |
+| [49759363746](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49759363746) | Natural keyboard checkbox/save and independent reopening/readback; incompatible API-created combined Multi-File/FUP state rejects submission with no Entry, editor or GFNCR asset |
+
+Some multi-case runs had an overall failure due to other test cases; only individually observed successful assertions are retained. The test account, URLs, proprietary dependencies and synthetic media are not distributed. No production use, general compatibility range, physical-device acceptance, public publication or license selection is inferred from these results. See [lab PR #3](https://github.com/rezahh107/Gf-Native-Crop-Rotate/pull/3) for additional qualification and exact reusable test sources; [P1 evidence](docs/P1_HANDOFF_EVIDENCE.md) is historical, not the current runtime verdict.
+
+## Source and verification
+
+- `gf-native-crop-rotate.php`: native hooks, editor setting, conditional assets, validation; `assets/js/handoff.js`: browser controller and image processing.
+- `languages/`: Persian PO/MO; only MO is installed.
+- `scripts/verify.sh`: shared foundation checks, host-independent contracts, real loopback multipart PHP tests, translation integrity, deterministic package and allowlist. It does not itself execute installed GF.
+- `scripts/package.sh`: atomic explicit-allowlist ZIP, normalized timestamps. No automatic release/deploy.
+- `tests/`: isolated and component tests; `.github/workflows/foundation.yml`: matching CI.
+- `AGENTS.md`: contributor guidance; no technical enforcement.
+
+Developer prerequisites: POSIX shell, PHP CLI 8.2+, Node.js, Python 3, zip/unzip and standard CLI utilities.
 
 ```sh
 sh scripts/verify.sh
@@ -38,16 +69,26 @@ sh scripts/package.sh
 unzip -l dist/gf-native-crop-rotate-dev.zip
 ```
 
-`verify.sh` runs syntax checks for tracked/source PHP files, a real CLI smoke check of the inert entrypoint, repeatable ZIP bytes, ZIP integrity and exact package contents/bytes. It exits non-zero on errors. The package is **a development-only WordPress plugin folder structure**, not a functional or WordPress-tested release. Generated packages are ignored by Git.
+Optional browser checks require Python, Pillow, Playwright and Chromium:
+```sh
+python tests/browser_check.py
+python tests/browser_decode_budget.py
+python tests/browser_crop_selection.py
+python tests/browser_rotation_regression.py
+python tests/browser_optimization.py
+python tests/browser_rerender.py
+python tests/browser_reset.py
+python tests/browser_recovery.py
+```
 
-For a future **authentic integration environment**, separately obtain authorized WordPress and genuine Gravity Forms, install them in a disposable host with synthetic forms, images and Entries, and run a real browser. WordPress 6.8.3 / Gravity Forms 3.1.1.1 / PHP 8.2.x are historically discussed qualification targets, **not verified supported runtime versions**. The installed actual versions, relevant hooks, upload mode and server result must be recorded before a compatibility claim. Do not commit vendor ZIPs, keys, live photos or personal data.
+The optional native component regression executes only checksum-matching Gravity Forms 3.1.1.1 JS components in an offline synthetic DOM; it stops before transport:
+```sh
+python tests/browser_native_submission.py /private/gf.zip /private/official-reference.zip /local/jquery.min.js
+```
+This does not execute a vendor PHP bootstrap or emulate license validation. Use only authorized source assets; no redistribution or execution of the held modified entrypoint. For genuine qualification, the existing trusted lab branch uses an authorized disposable host, restricted environment secrets, exact subject packaging and real browser/Entry readback. The lab README describes prerequisites and scope; fixture IDs and test outcomes are not assumed universal.
 
-## Next verification boundary (not done)
+## Packaging and rights
 
-The first decisive native-upload test must show that the edited file replaces the real native input, survives the appropriate Gravity Forms submission path, and is persisted as the correct Entry's image; prove that cancelled/unconfirmed edits and invalid field configuration cannot bypass the requirement. Cover at least standard postback and applicable Ajax modes, with positive and negative synthetic controls. An isolated Canvas demo or fake GF mock **cannot** establish this. GP File Upload Pro same-field conflict detection and historical Entry compatibility remain separate required integration qualifications.
+The development version and Update URI are in the PHP header; GitHub auto-updates are not implemented. Package contents are PHP, JS, Persian MO and this README only. No vendor library or proprietary ZIP is packaged. Verify the exact commit, archive checksum and runtime member identity before using evidence across packaging revisions.
 
-## Packaging, versioning and release controls
-
-The entrypoint header holds the current **development version** (`0.0.1-dev`), with `Update URI` identifying this repository to avoid accidental WordPress.org slug-based updates; it does **not** implement GitHub auto-updates. The ZIP uses a fixed allowlist, normalized timestamps and atomic output replacement; adding runtime PHP/JS/CSS requires explicitly updating both `scripts/package.sh` and verification expectations, checking the ZIP's actual contents, and testing installation against real WordPress. The build intentionally has no auto-tag, release or deploy workflow.
-
-**License is not selected.** Public repository visibility does not grant permission to reuse proprietary dependencies or imply a chosen open-source license. The Owner must decide licensing and publication separately. Later release qualification needs reproducible version-to-commit identity, third-party notices for included assets, artifact verification, install/rollback evidence, and explicit authorization for publish/deploy. No production settings or repositories are changed by these scripts.
+**License and public distribution decision remain reserved to the Owner.** No new license is selected, no release tag or public package is created by these scripts. Production deployment requires the actual authorized target, relevant completed evidence, and real rights. Do not copy test credentials, vendor distributions, personal photos or production data to this repository, artifacts or logs.

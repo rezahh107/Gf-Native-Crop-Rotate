@@ -1,0 +1,50 @@
+msgid ""
+msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.1-dev\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing."
+msgstr "افزونه GF Native Crop & Rotate به دلیل غیرفعال بودن Gravity Forms در حال حاضر کار نمی‌کند. برای فعال شدن ویرایش تصویر، Gravity Forms را فعال کنید."
+
+msgid "Enable Native Crop & Rotate (single-file only)"
+msgstr "فعال‌سازی برش و چرخش بومی تصویر (فقط فایل تکی)"
+
+msgid "Do not enable GP File Upload Pro on this same field."
+msgstr "در همین فیلد GP File Upload Pro را فعال نکنید."
+
+msgid "Only native Single File Upload without GP File Upload Pro or pending Multi-File conversion is supported; no configuration was changed."
+msgstr "فقط بارگذاری بومی فایل تکی، بدون GP File Upload Pro یا تبدیل معلق به چندفایلی، پشتیبانی می‌شود. هیچ تنظیمی تغییر نکرد."
+
+msgid "Native Crop & Rotate requires native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Resolve the conflict or turn off Crop & Rotate before saving; no field settings were changed."
+msgstr "برش و چرخش بومی به بارگذاری فایل تکی بدون GP File Upload Pro یا تبدیل معلق به چندفایلی نیاز دارد. قبل از ذخیره، تداخل را رفع کنید یا برش و چرخش را غیرفعال کنید. هیچ تنظیم فیلدی تغییر نکرد."
+
+msgid "Native Crop & Rotate is unavailable: this field must be native Single File Upload without GP File Upload Pro or pending Multi-File conversion. Submission is blocked until the field configuration is corrected."
+msgstr "برش و چرخش بومی در دسترس نیست: این فیلد باید بارگذاری بومی فایل تکی بدون GP File Upload Pro یا تبدیل معلق به چندفایلی باشد. تا اصلاح تنظیمات، ارسال این فیلد امکان‌پذیر نیست."
+
+msgid "Center crop (%)"
+msgstr "برش مرکزی (درصد)"
+
+msgid "Rotate 90°"
+msgstr "چرخش ۹۰ درجه"
+
+msgid "Confirm edited image"
+msgstr "تأیید برش تصویر"
+
+msgid "Cancel"
+msgstr "انصراف"
+
+msgid "Select one JPG or PNG image; confirm the crop before submitting."
+msgstr "یک تصویر JPG یا PNG انتخاب کنید و پیش از ارسال فرم، برش را تأیید کنید."
+
+msgid "Native Crop & Rotate requires a native Single File Upload field without GP File Upload Pro or pending Multi-File conversion."
+msgstr "برش و چرخش بومی به فیلد بارگذاری بومی فایل تکی بدون GP File Upload Pro یا تبدیل معلق به چندفایلی نیاز دارد."
+
+msgid "Confirm the edited image before submitting again."
+msgstr "پیش از ارسال دوباره، برش تصویر را تأیید کنید."
+
+msgid "Select and confirm a valid JPEG or PNG image."
+msgstr "یک تصویر معتبر JPEG یا PNG انتخاب و برش آن را تأیید کنید."
+
+msgid "GF Native Crop & Rotate is unavailable on this Gravity Forms version. Use a supported host before enabling image editing."
+msgstr "برش و چرخش بومی در این نسخه Gravity Forms در دسترس نیست. پیش از فعال‌سازی ویرایش تصویر، از میزبان پشتیبانی‌شده استفاده کنید."
+
+msgid "Native Crop & Rotate is unavailable on this host. Submission is blocked for this field until a supported host is restored or Crop & Rotate is turned off."
+msgstr "برش و چرخش بومی در این میزبان در دسترس نیست. تا بازگرداندن میزبان پشتیبانی‌شده یا غیرفعال‌کردن برش و چرخش، ارسال این فیلد مسدود است."
