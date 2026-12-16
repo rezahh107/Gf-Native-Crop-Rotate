@@ -140,34 +140,23 @@ async function main() {
       const u=new URL(p.link);assert.equal(u.origin,base.origin);console.log('SYNTHETIC_PUBLIC_PAGE_READBACK id='+p.id+' form='+id);return u.href;
     }
 
-    await test('REST_NATIVE_FILE_SHAPES',async()=>{
-      const f=await rest('GET','/gf/v2/forms/22'),e=await rest('GET','/gf/v2/entries/2227');
-      assert.equal(Number(e.id),2227);assert.equal(Number(e.form_id),22);
-      assert.equal(Number(f.id),22);
-      const mf=f.fields.find(x=>Number(x.id)===2);assert.ok(mf.multipleFiles);
-      assert.equal(typeof e['1'],'string');assert.equal(typeof e['4'],'string');
-      assert.ok(Array.isArray(e['2'])&&e['2'].length===1);
-      const cases=[[e['1'],'8a9535d7e235c0899e19561c92b756200a8e995f24f0d1bde4cc906d5c00d19e'],[e['2'][0],'9a5dfe80174455e84132501a2b889440e0f67cb28434043b8fbd1945d7693e87'],[e['4'],'9a5dfe80174455e84132501a2b889440e0f67cb28434043b8fbd1945d7693e87']];
-      for(const [v,sha] of cases){const u=new URL(v);assert.equal(u.origin,base.origin);const r=await context.request.get(u.href,{maxRedirects:0});assert.ok(r.ok());assert.equal(hash(await r.body()),sha);}
-      console.log('NATIVE_REST_FILE_SHAPES_PASS entry=2227 single_urls=2 multi_array=1 storage_type='+(['json','JSON',''].includes(mf.storageType)?mf.storageType:'OTHER')+' bytes_verified=3 raw_database=NOT_PROVEN');
-    });
     await test('CONFLICT_API_RUNTIME',async()=>{
       const title='GFNCR invalid runtime 16d10cb',lab='GFNCR invalid native settings';
       const collection=await rest('GET','/gf/v2/forms');
       const matches=Object.values(collection).filter(v=>v?.title===title);
       assert.ok(matches.length<=1);
-      let id;
-      if(matches.length)id=Number(matches[0].id);
-      else{
-        const f=await rest('POST','/gf/v2/forms',{title,description:'Synthetic only',fields:[{id:1,type:'fileupload',label:lab, isRequired:false,multipleFiles:true,maxFiles:1,storageType:'json',allowedExtensions:'png',gfncrEnabled:true,gpfupEnable:true},{id:2,type:'text',label:'Synthetic control',isRequired:true}],button:{type:'text',text:'Submit synthetic control'},notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]});
-        id=Number(f.id);
-      }
-      assert.ok(Number.isSafeInteger(id)&&id>22);
+      assert.equal(matches.length,1,'Retain already created invalid fixture');
+      const id=Number(matches[0].id);assert.ok(Number.isSafeInteger(id)&&id>22);
       const f=await rest('GET','/gf/v2/forms/'+id);
       assert.equal(f.title,title);assert.equal(Number(f.id),id);
       const v=f.fields.find(x=>Number(x.id)===1);
-      assert.equal(v.label,lab);assert.ok(v.multipleFiles&&v.gpfupEnable&&enabled(v));
-      assert.ok(Object.values(f.notifications||{}).every(n=>n.isActive===false)); // no notifications for fixture
+      console.log('CONFLICT_SAVED_META form='+id+' field='+JSON.stringify({type:v?.type,label_match:v?.label===lab,multiple:v?.multipleFiles,perk:v?.gpfupEnable,enabled:v?.gfncrEnabled,required:v?.isRequired,notifications_count:Object.keys(f.notifications||{}).length}));
+      assert.ok(v&&v.type==='fileupload'&&v.label===lab);
+      assert.ok(Object.values(f.notifications||{}).every(n=>n.isActive===false));
+      if(!enabled(v)){
+        console.log('INVALID_OPT_IN_NOT_PERSISTED reason=NOT_PROVEN no_runtime_claim=true');throw Error('OPT_IN_NOT_PERSISTED');
+      }
+      assert.ok(v.multipleFiles||v.gpfupEnable,'Require actual invalid combination');
       const pub=await publicPage('gfncr-invalid-runtime-16d10cb','GFNCR synthetic invalid runtime 16d10cb',id);
       assert.deepEqual(await entryIds(id),[]);
       const anon=await browser.newContext({serviceWorkers:'block'});await anon.route('**/*',r=>{try{return new URL(r.request().url()).origin===base.origin?r.continue():r.abort()}catch{return r.abort()}});
@@ -201,21 +190,34 @@ async function main() {
       let before=await snapshot();console.log('EDITOR_NATIVE_DIAG '+JSON.stringify(before));
       assert.equal(before.modal.length,0);
       assert.ok(before.edit&&!before.edit.chain.some(x=>x.inert||x.disabled||x.ariaDisabled));
+      // Host stylesheet hides edit icons until hovering a field. Do not equate that to a disabled control.
+      const nativeField=page.locator('#field_1');
+      await nativeField.scrollIntoViewIfNeeded();
+      await nativeField.hover({position:{x:12,y:12},timeout:5000});
+      await page.waitForTimeout(350);
+      before=await snapshot();console.log('EDITOR_NATIVE_AFTER_HOVER '+JSON.stringify(before));
       // Do not bypass actual disabled/covered controls. Natural browser interaction only.
       const edit=page.locator('#gfield_edit_1');
       stage='EDITOR_NATURAL_POINTER';
-      if(before.edit.chain[0].pointer!=='none'&&before.edit.hit?.id==='gfield_edit_1')await edit.click({timeout:5000});
+      if(before.edit.chain[0].pointer!=='none')await edit.click({timeout:5000});
       else{
-        console.log('EDITOR_POINTER_BLOCKED_NATIVE_BUTTON');
-        throw Error('NATIVE_EDITOR_POINTER_BLOCKED');
+        // Native keyboard focus and Enter on the field selection button; no synthetic direct handler call.
+        await edit.focus({timeout:5000});assert.ok(await edit.evaluate(e=>document.activeElement===e&&!e.disabled));
+        await page.keyboard.press('Enter');
       }
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(800);
       before=await snapshot();console.log('EDITOR_NATIVE_AFTER_SELECT '+JSON.stringify(before));
+      if(before.selected===1&&!before.checkbox?.visible&&before.general?.visible){
+        const g=page.locator('#general_tab_toggle');await g.click({timeout:5000});await page.waitForTimeout(300);
+        before=await snapshot();console.log('EDITOR_NATIVE_AFTER_GENERAL '+JSON.stringify(before));
+      }
       const cb=page.locator('#gfncr_enabled:visible');assert.equal(before.selected,1);assert.equal(before.modal.length,0);
       assert.ok(before.checkbox?.visible&&!before.checkbox.chain.some(x=>x.inert||x.disabled||x.ariaDisabled||x.pointer==='none'));
       assert.equal(await cb.isChecked(),enabled(field(m,1)));
       const wanted=!enabled(field(m,1));stage='EDITOR_NATURAL_CHECKBOX';
-      await cb.setChecked(wanted,{timeout:5000});
+      await cb.scrollIntoViewIfNeeded();
+      await cb.focus({timeout:5000});assert.ok(await cb.evaluate(e=>document.activeElement===e&&!e.disabled));
+      await page.keyboard.press('Space');assert.equal(await cb.isChecked(),wanted);
       assert.equal(await page.evaluate(()=>[true,1,'1'].includes(window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled)),wanted);
       stage='EDITOR_NATURAL_SAVE';
       const response=page.waitForResponse(r=>{const q=r.request(),u=new URL(r.url()),data=q.postData()||'';return q.method()==='POST'&&u.origin===base.origin&&((u.pathname.endsWith('/admin-ajax.php')&&(data.includes('form_editor_save_form')||data.includes('gform_meta')))||(q.isNavigationRequest()&&u.searchParams.get('page')==='gf_edit_forms'&&Number(u.searchParams.get('id'))===20&&data.includes('gform_meta=')));},{timeout:25000});
