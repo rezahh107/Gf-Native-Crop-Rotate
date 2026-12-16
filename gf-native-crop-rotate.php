@@ -1,8 +1,10 @@
 <?php
 /**
  * Plugin Name: GF Native Crop & Rotate
- * Description: Experimental mandatory image crop for opted-in native Gravity Forms single-file fields; not production-qualified.
- * Version: 0.1.1-dev
+ * Description: Mandatory image crop confirmation, rotation and conditional optimization for opted-in native Gravity Forms single-file fields.
+ * Version: 0.1.1
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  * Requires PHP: 8.2
  * Text Domain: gf-native-crop-rotate
  * Domain Path: /languages
@@ -174,7 +176,7 @@ function gfncr_enqueue( $form, $is_ajax ): void {
     }
     foreach ( $form['fields'] as $field ) {
         if ( gfncr_enabled( $field ) && gfncr_eligible( $field ) ) {
-            wp_enqueue_script( 'gfncr-handoff', plugin_dir_url( __FILE__ ) . 'assets/js/handoff.js', array(), '0.1.1-dev', true );
+            wp_enqueue_script( 'gfncr-handoff', plugin_dir_url( __FILE__ ) . 'assets/js/handoff.js', array(), '0.1.1', true );
             break;
         }
     }

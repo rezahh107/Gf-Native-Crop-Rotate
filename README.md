@@ -1,6 +1,6 @@
 # GF Native Crop & Rotate
 
-**Development and qualification record — the PHP header is the version authority. Historical evidence below is not a public release.**
+**GFNCR 0.1.1 — first official release candidate; see GitHub Releases for actual publication state. The PHP header is the version authority.**
 
 GFNCR enhances selected native Gravity Forms Single File Upload fields with mandatory crop confirmation, optional 90-degree rotation and conditional image optimization. Gravity Forms remains the sole owner of upload, server validation, file storage, Entry association and confirmation. No separate uploader, database, external processing service or front-end framework is used.
 
@@ -91,4 +91,4 @@ This does not execute a vendor PHP bootstrap or emulate license validation. Use 
 
 The development version and Update URI are in the PHP header; GitHub auto-updates are not implemented. The normal development package contains PHP, JS, Persian MO and this README only. The explicit release mode uses consumer-safe documentation and the Owner-selected LICENSE. No vendor library or proprietary ZIP is packaged. Verify the exact commit, archive checksum and runtime member identity before using evidence across packaging revisions.
 
-**License and public distribution decision remain reserved to the Owner.** No new license is selected, no release tag or public package is created by normal packaging or CI. The separately enabled explicit publication workflow is described in [Release engineering](docs/RELEASE.md). Production deployment requires the actual authorized target, relevant completed evidence, and real rights. Do not copy test credentials, vendor distributions, personal photos or production data to this repository, artifacts or logs.
+**License: GPL-2.0-or-later.** The Owner authorized first public release v0.1.1 on 2026-12-16, subject to final qualification and distribution rights. Other products and vendor assets are not included or relicensed. no release tag or public package is created by normal packaging or CI. The separately enabled explicit publication workflow is described in [Release engineering](docs/RELEASE.md). Production deployment requires the actual authorized target, relevant completed evidence, and real rights. Do not copy test credentials, vendor distributions, personal photos or production data to this repository, artifacts or logs.
