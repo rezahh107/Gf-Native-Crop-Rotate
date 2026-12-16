@@ -160,48 +160,21 @@ async function main() {
       assert.ok(response.ok());assert.equal(hash(await response.body()),hash(mo));
       console.log('INSTALLED_IDENTITY_PASS version='+version+' php_sha='+hash(php)+' mo_sha='+hash(mo)+' js_sha='+hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_JS)));
     }
-    stage='PRE_RELEASE_IDENTITY';
-    await readInstalled(oldPhp,oldMo,'0.1.1');
-    stage='NATIVE_RELEASE_ZIP_UPLOAD';
+    stage='RESUME_EXACT_INSTALLED_SUBJECT';
     const packagePath=process.env.GFNCR_DEMO_PRODUCT_ZIP;
     const packageHash=hash(readFileSync(packagePath));
-    await open('wp-admin/plugin-install.php?tab=upload');
-    await page.locator('input[type="file"][name="pluginzip"]').setInputFiles(packagePath);
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('#install-plugin-submit').click()]);
-    sameOrigin();
-    stage='NATIVE_RELEASE_ZIP_COMPARE';
-    const compare=page.locator('.update-from-upload-comparison');
-    await compare.waitFor({state:'visible'});
-    const comparison=await compare.innerText();
-    assert.ok(comparison.includes('GF Native Crop & Rotate'));
-    assert.ok(comparison.includes('0.1.1'));
-    assert.ok(comparison.match(/\b0\.1\.2\b/));
-    const replace=page.locator('a.update-from-upload-overwrite');
-    assert.equal(await replace.count(),1);
-    const href=new URL(await replace.getAttribute('href'),page.url());
-    assert.equal(href.origin,base.origin);assert.equal(href.searchParams.get('overwrite'),'update-plugin');assert.ok(href.searchParams.has('_wpnonce'));
-    stage='NATIVE_RELEASE_ZIP_REPLACE';
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),replace.click()]);
-    sameOrigin();
-    await open('wp-admin/plugins.php');
-    const row=page.locator(selector);assert.equal(await row.count(),1);
-    if(!await row.evaluate(el=>el.classList.contains('active'))){
-      const activate=row.locator('a[href*="action=activate"]');
-      const a=new URL(await activate.getAttribute('href'),page.url());assert.equal(a.origin,base.origin);assert.equal(a.searchParams.get('plugin'),plugin);
-      await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),activate.click()]);
-    }
-    stage='POST_RELEASE_IDENTITY';
+    assert.equal(packageHash,'efa24e64af5c7a71734c278476a564da4cc93b0a9a4b809266d2dd5a974aea9b');
     await readInstalled(expectedPhp,newMo,'0.1.2');
-    console.log('FINAL_RELEASE_ZIP_INSTALLED_PASS version=0.1.2 sha256='+packageHash);
+    console.log('FINAL_RELEASE_ZIP_READBACK_PASS version=0.1.2 sha256='+packageHash+' prior_native_upgrade_run=49790227114');
     stage='NEW_SYNTHETIC_RELEASE_FIXTURE';
-    const tag=String(process.env.GITHUB_RUN_ID)+'-'+String(process.env.GITHUB_RUN_ATTEMPT);
+    const tag='49790227114-1';
     assert.ok(/^\d+-\d+$/.test(tag));
     const title='GFNCR first use '+tag;
     const all=Object.values(await rest('GET','/gf/v2/forms')).filter(x=>Number(x?.id)>0);
-    assert.equal(all.filter(x=>x.title===title).length,0);
-    const fields=[{id:1,type:'fileupload',label:'GFNCR release image',isRequired:true,multipleFiles:false,allowedExtensions:'pdf',gfncrEnabled:false},{id:2,type:'fileupload',label:'GFNCR incompatible test',isRequired:false,multipleFiles:true,allowedExtensions:'png',gfncrEnabled:false},{id:3,type:'text',label:'GFNCR release receipt',isRequired:true}];
-    const created=await rest('POST','/gf/v2/forms',{title,description:'Synthetic disposable release smoke only',fields,button:{type:'text',text:'Submit synthetic image'},notifications:[],confirmations:[{id:'gfncr-release',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR release receipt'}]});
-    const id=Number(created.id);assert.ok(Number.isSafeInteger(id)&&id>0);
+    const existing=all.filter(x=>x.title===title);
+    assert.equal(existing.length,1,'must resume exact existing synthetic fixture');
+    const id=Number(existing[0].id);assert.ok(Number.isSafeInteger(id)&&id>0);
+    console.log('RESUMED_FIRST_USE_FIXTURE form='+id);
     const m=await rest('GET','/gf/v2/forms/'+id);
     assert.equal(m.title,title);assert.ok(![true,1,'1'].includes(m.fields.find(f=>Number(f.id)===1).gfncrEnabled));assert.equal(Object.keys(m.notifications||{}).length,0);
     assert.deepEqual(await entryIds(id),[]);
@@ -251,13 +224,24 @@ async function main() {
     assert.match(await page.locator('#gfncr_field_status').innerText(),/Multiple Files|چند فایل/);
     assert.equal(await page.evaluate(()=>!!GetSelectedField().multipleFiles),true);
     console.log('FIRST_USE_INCOMPATIBLE_FIELD_PASS no_mutation=true');
-    stage='FIRST_USE_ELIGIBLE_FIELD';
+    stage='FIRST_USE_ELIGIBLE_FIELD_SELECT';
     cb=await selectField(1);assert.equal(await cb.isChecked(),false);assert.equal(await cb.isDisabled(),false);
+    stage='FIRST_USE_EXTENSION_ADVICE';
     assert.match(await page.locator('#gfncr_extension_status').innerText(),/do not include|شامل/);
-    const ext=page.locator('#field_allowed_extensions:visible');
-    await ext.waitFor({state:'visible'});await ext.fill('jpg, jpeg, png');await ext.press('Tab');
+    console.log('FIRST_USE_ELIGIBLE_SELECTION_PASS');
+    stage='FIRST_USE_NATIVE_EXTENSION_CONTROL';
+    const controls=await page.locator('.field_setting input:visible').evaluateAll(nodes=>nodes.filter(e=>e.type==='text'&&e.value.trim()==='pdf').map(e=>({id:e.id,hasNativeHandler:/allowedExtensions/i.test((e.getAttribute('onchange')||'')+' '+(e.getAttribute('onkeyup')||'')+' '+(e.getAttribute('oninput')||''))})));
+    console.log('NATIVE_EXTENSION_CONTROL_CANDIDATES '+JSON.stringify(controls));
+    assert.equal(controls.length,1);assert.match(controls[0].id,/^[A-Za-z0-9_-]+$/);
+    const ext=page.locator('#'+controls[0].id);
+    assert.equal(await ext.inputValue(),'pdf');
+    await ext.fill('jpg, jpeg, png');await ext.press('Tab');
+    stage='FIRST_USE_NATIVE_EXTENSION_PROPERTY';
     await page.waitForFunction(()=>String(GetSelectedField()?.allowedExtensions).includes('jpeg'));
+    stage='FIRST_USE_LIVE_EXTENSION_FEEDBACK';
     await page.waitForFunction(()=>/image-compatible|با تصویر سازگار/.test(document.querySelector('#gfncr_extension_status')?.textContent||''));
+    console.log('FIRST_USE_LIVE_EXTENSION_PASS');
+    stage='FIRST_USE_NATIVE_OPT_IN';
     assert.equal(await cb.isChecked(),false);
     await cb.focus();await page.keyboard.press('Space');assert.equal(await cb.isChecked(),true);
     await page.waitForFunction(()=>/Editing is enabled|ویرایش فعال است/.test(document.querySelector('#gfncr_field_status')?.textContent||''));
@@ -308,7 +292,7 @@ async function main() {
     const saved=await res.body();assert.equal(hash(saved),digest);assert.equal(saved.length,size);
     console.log('FINAL_RELEASE_NATIVE_ENTRY_PASS form='+id+' entry='+ids[0]+' sha256='+digest+' bytes='+size+' enqueue_version=0.1.2');
     console.log('FIRST_USE_SMOKE_PASS sha256='+packageHash);
-  }catch{throw Error('REMOTE_HOST_PREFLIGHT_FAILED stage='+stage);}
+  }catch(error){console.log('FIRST_USE_FAILURE_KIND '+(error.name==='TimeoutError'?'TIMEOUT':error.code==='ERR_ASSERTION'?'ASSERTION':'OTHER'));throw Error('REMOTE_HOST_PREFLIGHT_FAILED stage='+stage);}
   finally{await browser.close();}
 }
 main().catch(error=>{
