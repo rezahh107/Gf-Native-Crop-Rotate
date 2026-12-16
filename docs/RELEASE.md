@@ -27,9 +27,7 @@ the actual evidence and establish installed identity and affected behavior.
 Do not promote a generic successful run as runtime proof. New metadata or
 package behavior requiring a real host smoke must be exercised before publication.
 
-For the accepted baseline the earlier authentic native installation/upgrade and
-legacy preservation remain valid. The new release-shaped ZIP is not asserted
-installed. Only the docs and packaging change; runtime bytes are preserved.
+For v0.1.1 the exact licensed release ZIP was actually installed via native WordPress upgrade on the existing disposable Demo, with PHP/JS/MO readback and native cropped image Entry persistence. [Run 49784054046](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49784054046), subject `be7aea672dc4946c0d105bdf4dd24fc92c4e0161`, ZIP SHA-256 `c1388dd22c02403df2900347a618af8f5cbafe8f6a0d7e491974a9b9d58699f3`. The prior broad bounded acceptance is retained for unchanged behavior; a targeted stable-package smoke replaced unnecessary full regression. The first attempt failed on HTTP 503 before mutation (49783787698); bounded retry applied only to safe reads. The record now binds the observed stable ZIP and its scoped proof.
 
 ## Explicit publish (future authorized mandate only)
 
