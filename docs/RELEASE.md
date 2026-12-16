@@ -1,8 +1,7 @@
-# Release lifecycle (not a public release)
+# Release lifecycle
 
 The standalone GFNCR plugin has one version authority: the PHP Version header. The
-first public version is a reserved Owner choice; do not automatically promote
-0.1.1-dev. For later stable versions use patch/minor/major, calculated with
+first public version v0.1.1 and GPL-2.0-or-later were expressly authorized by the Owner on 2026-12-16, subject to rights and exact qualification. Future release intent must remain explicit. For later stable versions use patch/minor/major, calculated with
 `python3 scripts/release.py next --previous X.Y.Z --intent patch`. Add the
 matching first CHANGELOG heading and truthful notes. Normal source/PR review
 and merge are sufficient; no automatic post-release dev bump.
@@ -12,8 +11,7 @@ and merge are sufficient; no automatic post-release dev bump.
 Update the PHP header and CHANGELOG in a reviewable source change; add the
 actual Owner-selected LICENSE before preparing a stable public candidate.
 Keep consumer documentation accurate and free of private information; internal
-README and lab material are excluded from release archives. No public release
-license is chosen by this system. Verify third-party rights before authorization.
+README and lab material are excluded from release archives. The authorized license is GPL-2.0-or-later; other license choices are not inferred. Verify third-party rights before authorization.
 
 Foundation checks run on the exact PR head and integrated Main. They use the
 canonical builder and validate the actual release-shaped archive; no unreleased
@@ -35,10 +33,17 @@ installed. Only the docs and packaging change; runtime bytes are preserved.
 
 ## Explicit publish (future authorized mandate only)
 
-The workflow is disabled unless repository variable
-GFNCR_PUBLICATION_ENABLED is exactly true. The reserved first public
-publication/rights decision must occur before enabling it. This is a one-time
-technical enablement, not a recurring approval chain. No credentials beyond
+The manual dispatch route remains disabled unless repository variable
+GFNCR_PUBLICATION_ENABLED is exactly true. An equivalent explicit executor
+route is an authorized push of the exact qualified Main commit to a ref named
+publish/vVERSION/COMMIT_SHA/ZIP_SHA256. This is not a normal feature push or
+merge and cannot publish an arbitrary branch or changed Main. It is supported
+because the connected GitHub executor can create/update branch refs but cannot
+manually dispatch workflows or set repository variables. The publication
+script binds the actual push event and ref, version, source, digest, license
+metadata and successful exact Main run. The two routes share publication
+logic and a single concurrency group. Do not create the publication ref
+without a valid release mandate and actual rights. No credentials beyond
 the native short-lived GITHUB_TOKEN. Select Actions > Publish GFNCR (explicit
 only), branch main; enter the exact integrated SHA and ZIP digest printed by
 its successful Foundation push run. The job checks both, reads the actual
@@ -48,7 +53,7 @@ missing LICENSE, stale runtime evidence, moved Main and collisions.
 It uses a draft bound to the exact commit, verifies all three assets by
 download, then publishes and retrieves the same assets from the public
 unauthenticated consumer URL. A normal push or PR cannot publish.
-No public publication has been performed to test this lifecycle.
+Release qualification before first publication used only nonpublishing tests. A real release uses the same logic; a separate read-only recovery job retrieves and validates the actual public assets after success.
 The workflow serializes publication jobs without cancellation of a running job.
 External administrators are not covered by this concurrency control; enable
 GitHub immutable releases if available before first publication (actual setting
