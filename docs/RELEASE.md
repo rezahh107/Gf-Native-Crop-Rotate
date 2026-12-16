@@ -81,3 +81,9 @@ This works even when Main has advanced; it checks the actual public assets,
 source tree, checksum and every ZIP member, without changing any GitHub state. See the consumer README for data-safe
 WordPress recovery. Private delivery of the accepted development baseline is
 a separate completed operation and is not public publication.
+
+## Release-system engineering qualification (2026-12-16)
+
+- [Initial PR qualification 49777759641](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49777759641): 13 contract tests and exact release preview passed.
+- [Adapter discriminator 49778191793](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49778191793): 15 lifecycle tests and preview passed; real job log read initially failed because gh refuses terminal escape sequences. Fixed by capturing raw output without terminal rendering.
+- [Successful affected-path qualification 49778414651](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49778414651), exact subject `b0e761e800242561d447bec8d0f6d941baf7d480`: 15 contract tests, actual nonpublishing package and authenticated read-only CI log retrieval passed. Temporary probe removed after observation; no historical probe dependency in routine Foundation. Preview ZIP SHA-256 `71bf8769e792ac411f2fff7ad10e651ad810d3b5ef15a459ac3aa6b52e29e731`, 14454 bytes. This is the consumer-documentation preview, not the previously delivered private ZIP. The three runtime members were identical to the accepted authentic runtime subject. No product ZIP uploaded to Actions artifacts. Synthetic external effects exercised first publication, recovery and conflicting attempts; real public mutation/consumer delivery remains unexercised by design.

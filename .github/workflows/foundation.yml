@@ -34,8 +34,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release.py prepare --out "$RUNNER_TEMP/gfncr-release-preview"
-      - name: One-time real GitHub evidence adapter probe
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/reusable-release-system'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release.py evidence --run 49777759641 --source ea3bdd5e689c31a241e7b7090d8a47e0766592dd --digest 71bf8769e792ac411f2fff7ad10e651ad810d3b5ef15a459ac3aa6b52e29e731 --event pull_request
