@@ -264,7 +264,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>[true,1,'1'].includes(GetSelectedField()?.gfncrEnabled)),true);
     stage='FIRST_USE_NATIVE_SAVE';
     const response=page.waitForResponse(r=>{const q=r.request(),u=new URL(q.url()),data=q.postData()||'';return q.method()==='POST'&&u.origin===base.origin&&((u.pathname.endsWith('/admin-ajax.php')&&(data.includes('form_editor_save_form')||data.includes('gform_meta')))||(q.isNavigationRequest()&&u.searchParams.get('page')==='gf_edit_forms'&&Number(u.searchParams.get('id'))===id&&data.includes('gform_meta=')));},{timeout:30000});
-    await page.locator('#ajax-save-form-menu-bar:visible,.update-form:not(.update-form-ajax):visible').first().click();const saved=await response;assert.ok(saved.ok());await saved.finished();
+    await page.locator('#ajax-save-form-menu-bar:visible,.update-form:not(.update-form-ajax):visible').first().click();const saveResponse=await response;assert.ok(saveResponse.ok());await saveResponse.finished();
     const after=await rest('GET','/gf/v2/forms/'+id);
     const f1=after.fields.find(f=>Number(f.id)===1),f2=after.fields.find(f=>Number(f.id)===2);
     assert.ok([true,1,'1'].includes(f1.gfncrEnabled));assert.ok(!f1.multipleFiles);
