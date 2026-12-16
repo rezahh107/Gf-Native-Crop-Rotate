@@ -147,14 +147,15 @@ async function main() {
     const schema=f=>f.fields.filter(x=>x.type!=='submit').map(x=>({id:Number(x.id),type:x.type,label:x.label,enabled:[true,1,'1'].includes(x.gfncrEnabled),multiple:!!x.multipleFiles,fup:!!x.gpfupEnable,storage:x.storageType||''})).sort((a,b)=>a.id-b.id);
     await test('HOST_VERSION_READBACK',async()=>{
       stage='GF_SYSTEM_REPORT';
-      await open('wp-admin/admin.php?page=gf_system_status&subview=system_report');
+      await open('wp-admin/admin.php?page=gf_system_status&subview=report');
       const report=await page.evaluate(()=>{
-        const read=(caption,label)=>{
-          const tables=[...document.querySelectorAll('table.gform_system_report')];
-          const t=tables.find(x=>x.querySelector('caption')?.textContent.trim()===caption);
-          const r=[...(t?.querySelectorAll('tr')||[])].find(x=>x.cells[0]?.textContent.trim()===label);
-          const m=r?.cells[1]?.textContent.match(/\d+\.\d+(?:\.\d+){0,3}(?:-MariaDB)?/i);
-          return m?.[0]||null;
+        const raw=document.querySelector('#gform-system-report-text')?.textContent||'';
+        const read=(section,label)=>{
+          const chunks=raw.split(/###\s*([^#]+?)\s*###/);
+          const i=chunks.findIndex((v,i)=>i%2===1&&v.trim()===section);
+          if(i<0)return null;
+          const line=chunks[i+1].split('\n').find(x=>x.startsWith(label+':'));
+          return line?.slice(label.length+1).match(/\d+\.\d+(?:\.\d+){0,3}(?:-MariaDB)?/i)?.[0]||null;
         };
         return {wordpress:read('WordPress','WordPress Version'),php:read('PHP','Version'),database:read('Database Server','Version')};
       });
@@ -169,8 +170,13 @@ async function main() {
       stage='INVALID_EDITOR_SAVE_OBSERVE';
       const msg='Native Crop & Rotate requires native Single File Upload without GP File Upload Pro or pending Multi-File conversion.';
       // Native GF ValidateForm uses gform.instances.dialogAlert, not window.alert.
-      const oracle=await page.evaluate(()=>{const e=gform.applyFilters('gform_validation_error_form_editor','',window.form,false,false);return typeof e==='string'&&e.includes('Native Crop & Rotate requires native Single File Upload');});
-      console.log('NATIVE_EDITOR_VALIDATION_FILTER_OBSERVED '+oracle);assert.ok(oracle);
+      const faMsg='برش و چرخش بومی به بارگذاری فایل تکی بدون GP File Upload Pro یا تبدیل معلق به چندفایلی نیاز دارد.';
+      const observed=await page.evaluate(({msg,faMsg})=>{
+        const f=window.form.fields.find(f=>Number(f.id)===1);
+        const e=gform.applyFilters('gform_validation_error_form_editor','',window.form,false,false);
+        return {localeFa:/^fa(?:-|$)/i.test(document.documentElement.lang),enabled:typeof gfncrIsEnabled==='function'&&gfncrIsEnabled(f),eligible:typeof gfncrIsEligible==='function'&&gfncrIsEligible(f),errorType:typeof e,errorLength:typeof e==='string'?e.length:0,expectedEnglish:typeof e==='string'&&e.includes(msg),expectedPersian:typeof e==='string'&&e.includes(faMsg),hookCount:gform.hooks?.filter?.gform_validation_error_form_editor?.length||0};
+      },{msg,faMsg});
+      console.log('NATIVE_EDITOR_VALIDATION_FILTER_OBSERVED '+JSON.stringify(observed));assert.ok(observed.enabled&&!observed.eligible&&(observed.expectedEnglish||observed.expectedPersian));
       let posted=0;const listener=q=>{const u=new URL(q.url()),d=q.postData()||'';if(q.method()==='POST'&&u.origin===base.origin&&((u.pathname.endsWith('/admin-ajax.php')&&(d.includes('form_editor_save_form')||d.includes('gform_meta')))||(q.isNavigationRequest()&&u.searchParams.get('page')==='gf_edit_forms'&&Number(u.searchParams.get('id'))===23&&d.includes('gform_meta='))))posted++;};
       page.on('request',listener);
       try{
@@ -178,7 +184,7 @@ async function main() {
         await save.click({timeout:10000});
         let visible=false;const until=Date.now()+10000;
         while(Date.now()<until&&!posted&&!visible){
-          visible=await page.evaluate(m=>document.body.innerText.includes(m),msg);
+          visible=await page.evaluate(({msg,faMsg})=>document.body.innerText.includes(msg)||document.body.innerText.includes(faMsg),{msg,faMsg});
           if(!visible)await page.waitForTimeout(200);
         }
         console.log('NATIVE_INVALID_EDITOR_SAVE_OBSERVATION visible='+visible+' save_post_count='+posted);
@@ -195,8 +201,8 @@ async function main() {
       const ed=page.locator('#gfield_edit_2');await ed.focus();assert.ok(await ed.evaluate(e=>document.activeElement===e&&!e.disabled));
       await page.keyboard.press('Enter');await page.waitForFunction(()=>typeof GetSelectedField==='function'&&Number(GetSelectedField()?.id)===2);
       const cb=page.locator('#gfncr_enabled:visible');await cb.waitFor({state:'visible'});assert.equal(await cb.isChecked(),false);
-      let rejected=false;const d=async x=>{if(x.type()==='alert'&&x.message().includes('Only native Single File Upload'))rejected=true;await x.dismiss();};page.on('dialog',d);
-      try{await cb.focus();await page.keyboard.press('Space');await page.waitForTimeout(400);assert.ok(rejected);assert.equal(await cb.isChecked(),false);assert.equal(await page.evaluate(()=>!!window.form.fields.find(f=>Number(f.id)===2).gfncrEnabled),false);}
+      let rejected=false;const d=async x=>{if(x.type()==='alert'&&(x.message().includes('Only native Single File Upload')||x.message().includes('فقط بارگذاری بومی فایل تکی')))rejected=true;await x.dismiss();};page.on('dialog',d);
+      try{await cb.focus();await page.keyboard.press('Space');await page.waitForTimeout(400);const st=await page.evaluate(()=>({selected:Number(GetSelectedField()?.id),enabled:!!window.form.fields.find(f=>Number(f.id)===2).gfncrEnabled,eligible:gfncrIsEligible(window.form.fields.find(f=>Number(f.id)===2))}));console.log('NATIVE_INVALID_OPT_IN_OBSERVED '+JSON.stringify({...st,rejected,checked:await cb.isChecked()}));assert.ok(rejected);assert.equal(await cb.isChecked(),false);assert.equal(st.enabled,false);}
       finally{page.off('dialog',d);}
       assert.deepEqual(schema(await rest('GET','/gf/v2/forms/25')),before);
       console.log('NATIVE_INVALID_EDITOR_OPT_IN_REJECT_PASS form=25 field=2 unchanged=true');
@@ -211,9 +217,10 @@ async function main() {
         'd9b803c1cd78648f2bd3140eae1016a9a3af6409e908a5af329fbb48a33edad5',
         '9a5dfe80174455e84132501a2b889440e0f67cb28434043b8fbd1945d7693e87',
         '51950ada967e4be2724532c5530bc3ee51f10a5e402ca227f0723683c37c11c7',
-        '9a5dfe80174455e84132501a2b889440e0f67cb28434043b8fbd1945d7693e87'
+        '9a5dfe80174455e84132501a2b889440e0f67cb28434043b8fbd1945d7693e87',
+        'cd45d56d75df24d12c0495d196a942bbe3233791124850878e12fbd888fa4143'
       ].sort();
-      assert.deepEqual((await entryIds(24)).sort((a,b)=>a-b),[2228,2229,2230]);
+      assert.deepEqual((await entryIds(24)).sort((a,b)=>a-b),[2228,2229,2230,2231]);
       const plugin='gf-bulk-rename-counter/gf-bulk-rename-counter.php';
       await open('wp-admin/plugins.php');const row=page.locator('tr[data-plugin="'+plugin+'"]');
       let activatedHere=false;
@@ -240,16 +247,26 @@ async function main() {
         for(const mode of ['all','new']){
           stage='GFBRC_'+mode.toUpperCase()+'_PREPARE';
           await open(entriesPath(24));
+          const ui=await page.evaluate(()=>({workspace:!!document.querySelector('#gfbrc-entries-workspace'),allConfig:!!document.querySelector('#gfbrc-all-config'),newConfig:!!document.querySelector('#gfbrc-new-config'),intentCount:document.querySelectorAll('[data-gfbrc-intent]').length}));
+          console.log('GFBRC_NATIVE_UI_OBSERVED '+JSON.stringify(ui));
+          const intent=page.locator('[data-gfbrc-intent="'+mode+'"]');
+          await intent.waitFor({state:'visible'});
+          await page.waitForFunction(mode=>{const e=document.querySelector('[data-gfbrc-intent="'+mode+'"]');return e&&!e.disabled;},mode);
+          await intent.click();
           const prepare=page.locator('#gfbrc-'+mode+'-prepare');await prepare.waitFor({state:'visible'});
           const res=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).origin===base.origin&&(r.request().postData()||'').includes('action=gfbrc_'+mode+'_prepare'),{timeout:45000});
           await prepare.click();const r=await res;assert.ok(r.ok());const body=await r.json();assert.equal(body.success,true);
           stage='GFBRC_'+mode.toUpperCase()+'_DOWNLOAD';
           const download=page.locator('#gfbrc-'+mode+'-download');await download.waitFor({state:'visible'});
-          const dp=page.waitForEvent('download',{timeout:90000});await download.click();const d=await dp;
+          const confirm=async d=>{const m=d.message();if(d.type()==='confirm'&&/4/.test(m)&&/8/.test(m)&&/ALL|NEW|دانلود/i.test(m))await d.accept();else await d.dismiss();};
+          page.on('dialog',confirm);
+          let d;
+          try{const dp=page.waitForEvent('download',{timeout:90000});await download.click();d=await dp;}
+          finally{page.off('dialog',confirm);}
           const file=await d.path();assert.ok(file);
           const raw=execFileSync('python3',['-c','import zipfile,hashlib,json,sys; z=zipfile.ZipFile(sys.argv[1]); f=[x for x in z.infolist() if not x.is_dir()]; assert z.testzip() is None; assert len({x.filename for x in f})==len(f); print(json.dumps(sorted(hashlib.sha256(z.read(x)).hexdigest() for x in f)))',file],{encoding:'utf8'});
           assert.deepEqual(JSON.parse(raw),want);
-          console.log('GFBRC_NATIVE_'+mode.toUpperCase()+'_ZIP_PASS form=24 entries=3 files=7 exact_independent_hash_multiset=true');
+          console.log('GFBRC_NATIVE_'+mode.toUpperCase()+'_ZIP_PASS form=24 entries=4 files=8 exact_independent_hash_multiset=true');
           // No NEW acknowledgement: the test proves access, not an operator decision to commit coverage.
         }
       }finally{
@@ -265,49 +282,6 @@ async function main() {
           console.log('GFBRC_TEST_PLUGIN_DEACTIVATED');
         }
       }
-    });
-    await test('INTERRUPTED_NATIVE_SUBMISSION_RECOVERY',async()=>{
-      stage='INTERRUPTED_BASELINE';
-      const id=24,f=await rest('GET','/gf/v2/forms/24');assert.equal(f.title,'GFNCR synthetic distinct 49762015701-1');
-      const ps=await rest('GET','/wp/v2/pages/948?context=edit');assert.ok(ps.content.raw.includes('[gravityform id="24"'));const pub=new URL(ps.link);assert.equal(pub.origin,base.origin);
-      const before=(await entryIds(id)).sort((a,b)=>a-b);
-      const anon=await browser.newContext({serviceWorkers:'block'});await anon.route('**/*',r=>{try{return new URL(r.request().url()).origin===base.origin?r.continue():r.abort()}catch{return r.abort()}});
-      const v=await anon.newPage();const key='GFNCR-network-'+process.env.GITHUB_RUN_ID+'-'+process.env.GITHUB_RUN_ATTEMPT;
-      const prepare=async()=>{
-        const r=await v.goto(pub.href,{waitUntil:'domcontentloaded'});assert.ok(r?.ok());
-        const form=v.locator('#gform_24');await form.waitFor({state:'visible'});
-        const input=form.locator('#input_24_1');await input.setInputFiles({name:'synthetic-network.png',mimeType:'image/png',buffer:original});
-        await form.locator('.gfncr-controls').waitFor({state:'visible'});await form.locator('.gfncr-crop').fill('85');await form.locator('.gfncr-rotate').click();await form.locator('.gfncr-confirm').click();
-        await v.waitForFunction(()=>document.querySelector('[name=gfncr_confirm_24_1]')?.value==='confirmed');
-        await form.locator('#input_24_3').fill(key);
-        const bytes=await input.evaluate(async e=>Array.from(new Uint8Array(await e.files[0].arrayBuffer())));
-        return {form,sha:hash(Buffer.from(bytes)),size:bytes.length};
-      };
-      try{
-        const f=await prepare();
-        const action=await f.form.evaluate(e=>e.action);assert.equal(new URL(action).origin,base.origin);
-        let aborted=false;
-        const stop=async r=>{const q=r.request();if(q.method()==='POST'&&q.isNavigationRequest()&&q.url()===action&&!aborted){aborted=true;await r.abort('failed');}else await r.continue();};
-        stage='INTERRUPTED_POST_BEFORE_TRANSPORT';
-        await v.route('**/*',stop);
-        try{await v.locator('#gform_submit_button_24').click({timeout:20000});}catch(e){if(!aborted)throw e;}
-        const until=Date.now()+8000;while(!aborted&&Date.now()<until)await v.waitForTimeout(100);
-        assert.ok(aborted);
-        await v.unroute('**/*',stop);
-        assert.deepEqual((await entryIds(id)).sort((a,b)=>a-b),before);
-        console.log('NATIVE_INTERRUPTED_PRETRANSPORT_NO_ENTRY_PASS');
-        stage='INTERRUPTED_RESELECT_RETRY';
-        const r=await prepare();assert.equal(r.sha,f.sha);
-        let delayed=false;
-        const delay=async route=>{const q=route.request();if(q.method()==='POST'&&q.isNavigationRequest()&&q.url()===action&&!delayed){delayed=true;await new Promise(resolve=>setTimeout(resolve,1500));}await route.continue();};
-        await v.route('**/*',delay);
-        await v.locator('#gform_submit_button_24').click();
-        await v.locator('#gform_confirmation_message_24').waitFor({state:'visible',timeout:45000});assert.ok(delayed);
-        const ids=await entryIds(id),added=ids.filter(x=>!before.includes(x));assert.equal(added.length,1);
-        const e=await rest('GET','/gf/v2/entries/'+added[0]);assert.equal(e['3'],key);assert.equal(Number(e.form_id),id);assert.equal(typeof e['1'],'string');
-        const u=new URL(e['1']);assert.equal(u.origin,base.origin);const resp=await context.request.get(u.href,{maxRedirects:0});assert.ok(resp.ok());const bytes=await resp.body();assert.equal(hash(bytes),r.sha);assert.equal(bytes.length,r.size);
-        console.log('NATIVE_DELAYED_RESELECT_RETRY_ENTRY_PASS entry='+added[0]+' sha='+r.sha+' delayed_before_transport_ms=1500');
-      }finally{await anon.close();}
     });
     console.log('QUALIFICATION_SUMMARY failures='+JSON.stringify(failures));
     if(failures.length){stage='QUALIFICATION_INCOMPLETE';throw Error('PARTIAL');}

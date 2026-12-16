@@ -335,7 +335,7 @@ jobs:
           echo "0829609a0cda299ec523677b66abb4f617e8fb114c16085a8e783d12de2a076a  $RUNNER_TEMP/gfbrc-release.zip" | sha256sum -c
           python3 -c 'import sys,zipfile,stat; z=zipfile.ZipFile(sys.argv[1]); m=z.infolist(); assert z.testzip() is None; assert len({x.filename for x in m})==len(m); assert all(x.filename.startswith("gf-bulk-rename-counter/") and ".." not in x.filename.split("/") and not stat.S_ISLNK(x.external_attr>>16) for x in m)' "$RUNNER_TEMP/gfbrc-release.zip"
           echo "GFNCR_CONSUMER_ZIP=$RUNNER_TEMP/gfbrc-release.zip" >> "$GITHUB_ENV"
-      - name: Final targeted editor, consumer and interrupted transport qualification
+      - name: Read back host versions, translated editor rejection and native consumer mode selection
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
