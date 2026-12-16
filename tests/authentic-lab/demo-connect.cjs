@@ -12,6 +12,14 @@ async function main() {
       !/^[a-z0-9.-]+$/i.test(base.hostname) || !/[a-z]/i.test(base.hostname) || !base.hostname.includes('.') ||
       base.hostname.endsWith('.localhost') || base.hostname.endsWith('.local')) throw Error('INVALID_DEMO_BASE_URL');
   base.pathname = base.pathname.replace(/\/+$/, '') + '/';
+  // Accept the ordinary site root, wp-admin/ or wp-login.php URL without changing the origin.
+  for (const suffix of ['wp-admin/', 'wp-login.php/']) {
+    if (base.pathname.endsWith('/' + suffix)) {
+      base.pathname = base.pathname.slice(0, -suffix.length);
+      console.log('DEMO_BASE_NORMALIZED_FROM_ADMIN_OR_LOGIN');
+      break;
+    }
+  }
   const url = path => new URL(path, base).href;
   // No credentials in this bounded transport probe. Never follow a different-origin redirect.
   const allowedCodes = new Set(['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE','DEPTH_ZERO_SELF_SIGNED_CERT','ERR_TLS_CERT_ALTNAME_INVALID']);
