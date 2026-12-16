@@ -276,7 +276,7 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
     environment: gfncr-authentic-qualification
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 22
     steps:
       - name: Require authorized disposable Demo access
         env:
@@ -326,7 +326,7 @@ jobs:
           echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
           echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
-      - name: Qualify remaining editor and public submission paths without reinstalling
+      - name: Qualify editor, native temporary retry, existing FUP and historical preservation
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
