@@ -2,9 +2,10 @@
 """Generate a deterministic synthetic two-color PNG without dependencies."""
 import struct, zlib, pathlib, sys, hashlib
 width, height = 400, 200
+colors = (b"\x17\xa2\x67", b"\xd1\x31\xa8") if len(sys.argv)>2 and sys.argv[2]=='alternate' else (b"\x22\x66\xdd", b"\xdd\x55\x22")
 raw = b"".join(
     b"\0" + b"".join(
-        (b"\x22\x66\xdd" if x < width // 2 else b"\xdd\x55\x22")
+        (colors[0] if x < width // 2 else colors[1])
         for x in range(width)
     )
     for _ in range(height)

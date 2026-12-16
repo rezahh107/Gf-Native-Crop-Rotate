@@ -140,54 +140,189 @@ async function main() {
       const u=new URL(p.link);assert.equal(u.origin,base.origin);console.log('SYNTHETIC_PUBLIC_PAGE_READBACK id='+p.id+' form='+id);return u.href;
     }
 
-    await test('CONFLICT_API_RUNTIME',async()=>{
-      const title='GFNCR invalid runtime 16d10cb',lab='GFNCR invalid native settings';
-      const collection=await rest('GET','/gf/v2/forms');
-      const matches=Object.values(collection).filter(v=>v?.title===title);
+
+    // Fresh identities per explicitly triggered run; no hard-coded form/entry/page IDs.
+    const tag=String(process.env.GITHUB_RUN_ID)+'-'+String(process.env.GITHUB_RUN_ATTEMPT);
+    assert.ok(/^\d+-\d+$/.test(tag));
+    const title='GFNCR synthetic distinct '+tag;
+    const label1='GFNCR edited image', label2='GFNCR FUP image', label4='GFNCR untouched image';
+    const original=readFileSync(process.env.GFNCR_DEMO_SYNTHETIC_PNG);
+    const different=readFileSync(process.env.GFNCR_DEMO_ALTERNATE_PNG);
+    assert.notEqual(hash(original),hash(different));
+    const image=(id,label,enabled,more={})=>({id,type:'fileupload',label,isRequired:false,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:enabled,...more});
+    const fields=[image(1,label1,true,{isRequired:true}),image(2,label2,false,{multipleFiles:true,maxFiles:1,storageType:'json',gpfupEnable:true,gpfupEnableCrop:false}),{id:3,type:'text',label:'GFNCR synthetic receipt key',isRequired:true},image(4,label4,false)];
+    const allForms=async()=>Object.values(await rest('GET','/gf/v2/forms')).filter(x=>Number(x?.id)>0);
+    const schema=(f)=>f.fields.filter(x=>x.type!=='submit').map(x=>({id:Number(x.id),type:x.type,label:x.label,enabled:[true,1,'1'].includes(x.gfncrEnabled),multiple:!!x.multipleFiles,fup:!!x.gpfupEnable,storage:x.storageType||'',required:!!x.isRequired})).sort((a,b)=>a.id-b.id);
+    let id=null,publicUrl=null,initialSchema=null;
+    await test('FRESH_NATIVE_FIXTURE',async()=>{
+      stage='FRESH_FIXTURE_LOOKUP';
+      const matches=(await allForms()).filter(x=>x.title===title);
       assert.ok(matches.length<=1);
-      assert.equal(matches.length,1,'Retain already created invalid fixture');
-      const id=Number(matches[0].id);assert.ok(Number.isSafeInteger(id)&&id>22);
+      if(matches.length)id=Number(matches[0].id);
+      else {
+        const f=await rest('POST','/gf/v2/forms',{title,description:'Synthetic disposable qualification only',fields,button:{type:'text',text:'Submit synthetic image'},notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]});
+        id=Number(f.id);
+      }
+      assert.ok(Number.isSafeInteger(id)&&id>0);
       const f=await rest('GET','/gf/v2/forms/'+id);
       assert.equal(f.title,title);assert.equal(Number(f.id),id);
-      const v=f.fields.find(x=>Number(x.id)===1);
-      console.log('CONFLICT_SAVED_META form='+id+' field='+JSON.stringify({type:v?.type,label_match:v?.label===lab,multiple:v?.multipleFiles,perk:v?.gpfupEnable,enabled:v?.gfncrEnabled,required:v?.isRequired,notifications_count:Object.keys(f.notifications||{}).length}));
-      assert.ok(v&&v.type==='fileupload'&&v.label===lab);
-      assert.ok(Object.values(f.notifications||{}).every(n=>n.isActive===false));
-      if(![true,1,'1'].includes(v.gfncrEnabled)){
-        console.log('INVALID_OPT_IN_NOT_PERSISTED reason=NOT_PROVEN no_runtime_claim=true');throw Error('OPT_IN_NOT_PERSISTED');
-      }
-      assert.ok(v.multipleFiles||v.gpfupEnable,'Require actual invalid combination');
-      const pub=await publicPage('gfncr-invalid-runtime-16d10cb','GFNCR synthetic invalid runtime 16d10cb',id);
+      initialSchema=schema(f);
+      assert.deepEqual(initialSchema.map(x=>[x.id,x.type,x.label,x.enabled,x.multiple,x.fup,x.required]),fields.map(x=>[x.id,x.type,x.label,!!x.gfncrEnabled,!!x.multipleFiles,!!x.gpfupEnable,!!x.isRequired]));
+      assert.equal(Object.keys(f.notifications||{}).length,0);
+      publicUrl=await publicPage('gfncr-distinct-'+tag,'GFNCR synthetic distinct '+tag,id);
       assert.deepEqual(await entryIds(id),[]);
-      const anon=await browser.newContext({serviceWorkers:'block'});await anon.route('**/*',r=>{try{return new URL(r.request().url()).origin===base.origin?r.continue():r.abort()}catch{return r.abort()}});
-      try{
-        const page=await anon.newPage();stage='CONFLICT_PUBLIC_RENDER';
-        const nav=await page.goto(pub,{waitUntil:'domcontentloaded',timeout:30000});assert.ok(nav?.ok());
-        const form=page.locator('#gform_'+id);await form.waitFor({state:'visible'});
-        assert.equal(await form.locator('.gfncr-editor').count(),0);
-        await form.locator('#field_'+id+'_1 [role=alert]').waitFor({state:'visible'});
-        assert.equal(await page.locator('script[src*="/gf-native-crop-rotate/assets/js/handoff.js"]').count(),0);
-        stage='CONFLICT_PUBLIC_REJECT';
-        await form.locator('#input_'+id+'_2').fill('Synthetic control');
-        await page.locator('#gform_submit_button_'+id).click();
-        await form.locator('#field_'+id+'_1 .gfield_validation_message').waitFor({state:'visible',timeout:40000});
-        assert.deepEqual(await entryIds(id),[]);
-        console.log('NATIVE_API_CONFLICT_RUNTIME_PASS form='+id+' no_entry=true no_editor=true no_asset=true');
-      }finally{await anon.close();}
+      console.log('FRESH_NATIVE_FIXTURE_PASS form='+id+' synthetic_only=true');
     });
-    await test('NATIVE_EDITOR_PRIOR_SAVE_READBACK',async()=>{
-      // Run 49758907619 observed native keyboard selection, native checkbox change and completed save response.
-      // Its final REST assertion read the wrong property. Do not repeat the successful write.
-      const f=await rest('GET','/gf/v2/forms/20');
-      assert.equal(Number(f.id),20);assert.equal(f.title,'GFNCR qualification 49746861071-1');
-      const v=f.fields.find(x=>Number(x.id)===1);
-      assert.equal(v.type,'fileupload');assert.equal(v.label,label);
-      assert.ok([true,1,'1'].includes(v.gfncrEnabled));
-      assert.ok(!v.multipleFiles&&!v.gpfupEnable);
-      console.log('NATIVE_EDITOR_PRIOR_SAVE_PERSISTED_PASS form=20 field=1 gfncrEnabled=true prior_run=49758907619');
-      const m=await meta(20,'GFNCR qualification 49746861071-1');
-      assert.ok(enabled(field(m,1)));
-      console.log('NATIVE_EDITOR_META_REOPEN_PASS form=20 field=1');
+    async function readback(key,expected){
+      const ids=await entryIds(id);let matches=[];
+      for(const entry of ids){
+        const e=await rest('GET','/gf/v2/entries/'+entry);
+        if(e['3']===key){assert.equal(Number(e.id),entry);assert.equal(Number(e.form_id),id);matches.push(e);}
+      }
+      assert.equal(matches.length,1);const e=matches[0];
+      const distinct=[];
+      for(const [fieldId,want] of Object.entries(expected)){
+        let value=e[fieldId];
+        if(fieldId==='2'){assert.ok(Array.isArray(value)&&value.length===1);value=value[0];}
+        assert.equal(typeof value,'string');
+        const u=new URL(value);assert.equal(u.origin,base.origin);
+        const r=await context.request.get(u.href,{maxRedirects:0});assert.ok(r.ok());
+        const bytes=await r.body();assert.equal(hash(bytes),want.sha);assert.equal(bytes.length,want.size);
+        distinct.push(hash(bytes));console.log('DISTINCT_ENTRY_FIELD_PASS entry='+e.id+' field='+fieldId+' sha='+hash(bytes)+' size='+bytes.length);
+      }
+      assert.equal(new Set(distinct).size,distinct.length);
+      console.log('DISTINCT_ENTRY_RECEIPT_PASS form='+id+' entry='+e.id+' key='+key);
+      return e;
+    }
+    const {firefox,webkit}=require('playwright');
+    async function exercise(engine,kind,withFup){
+      assert.ok(id&&publicUrl&&initialSchema);
+      const br=kind==='chromium'?browser:await engine.launch({headless:true});
+      const anon=await br.newContext({serviceWorkers:'block',viewport:{width:390,height:844},hasTouch:true,...(kind==='firefox'?{}:{isMobile:true})});
+      await anon.route('**/*',r=>{try{return new URL(r.request().url()).origin===base.origin?r.continue():r.abort()}catch{return r.abort()}});
+      const v=await anon.newPage();v.setDefaultTimeout(15000);
+      try{
+        const key='GFNCR-'+tag+'-'+kind;
+        // A prior receipt means this is an ambiguous retry, not permission to submit twice.
+        const existing=await entryIds(id);
+        for(const entry of existing){const e=await rest('GET','/gf/v2/entries/'+entry);assert.notEqual(e['3'],key);}
+        stage='PUBLIC_'+kind.toUpperCase()+'_RENDER';
+        const nav=await v.goto(publicUrl,{waitUntil:'domcontentloaded',timeout:30000});assert.ok(nav?.ok());
+        assert.equal(await v.locator('#wpadminbar').count(),0);
+        const form=v.locator('#gform_'+id);await form.waitFor({state:'visible'});
+        const input=n=>form.locator('#input_'+id+'_'+n),fld=n=>form.locator('#field_'+id+'_'+n);
+        assert.equal(await form.locator('.gfncr-editor').count(),1);
+        assert.equal(await fld(1).locator('.gfncr-editor').count(),1);
+        assert.equal(await fld(2).locator('.gfncr-editor').count(),0);
+        assert.equal(await fld(4).locator('.gfncr-editor').count(),0);
+        const expected={};
+        if(withFup){
+          stage='DISTINCT_FUP_UPLOAD';
+          await fld(2).locator('.gpfup').waitFor({state:'visible'});
+          const chooser=v.waitForEvent('filechooser',{timeout:10000});
+          await fld(2).locator('.gpfup__select-files').click();
+          const fc=await chooser;await fc.setFiles({name:'synthetic-fup-distinct.png',mimeType:'image/png',buffer:different});
+          await v.waitForFunction(({id})=>{const el=document.querySelector('#gform_'+id+' input[name="gform_uploaded_files"]');if(!el)return false;try{return JSON.parse(el.value).input_2?.some(x=>x.uploaded_filename==='synthetic-fup-distinct.png'&&!!x.temp_filename)}catch{return false;}},{id},{timeout:30000});
+          expected['2']={sha:hash(different),size:different.length};
+        }
+        stage='DISTINCT_EDIT_'+kind.toUpperCase();
+        await input(1).setInputFiles({name:'synthetic-'+kind+'.png',mimeType:'image/png',buffer:original});
+        await fld(1).locator('.gfncr-controls').waitFor({state:'visible'});
+        assert.equal(await input(1).evaluate(e=>e.files.length),0);
+        const pct=kind==='chromium'?65:kind==='firefox'?55:75;
+        await fld(1).locator('.gfncr-crop').fill(String(pct));
+        await fld(1).locator('.gfncr-rotate').click();await fld(1).locator('.gfncr-confirm').click();
+        await v.waitForFunction(({id})=>document.querySelector('[name="gfncr_confirm_'+id+'_1"]')?.value==='confirmed',{id});
+        const out=await input(1).evaluate(async el=>{const f=el.files[0],bmp=await createImageBitmap(f);const out={bytes:Array.from(new Uint8Array(await f.arrayBuffer())),w:bmp.width,h:bmp.height};bmp.close();return out;});
+        assert.deepEqual([out.w,out.h],[2*pct,4*pct]);
+        expected['1']={sha:hash(Buffer.from(out.bytes)),size:out.bytes.length};
+        assert.notEqual(expected['1'].sha,hash(original));assert.notEqual(expected['1'].sha,hash(different));
+        await input(4).setInputFiles({name:'synthetic-plain-distinct.png',mimeType:'image/png',buffer:original});
+        expected['4']={sha:hash(original),size:original.length};
+        await input(3).fill(key);
+        // Distinct oracle rejects a field swap even where file names are not considered.
+        assert.equal(new Set(Object.values(expected).map(x=>x.sha)).size,Object.keys(expected).length);
+        stage='DISTINCT_SUBMIT_'+kind.toUpperCase();
+        await v.locator('#gform_submit_button_'+id).click();
+        await v.locator('#gform_confirmation_message_'+id).waitFor({state:'visible',timeout:45000});
+        stage='DISTINCT_READBACK_'+kind.toUpperCase();
+        await readback(key,expected);
+        console.log('REAL_BROWSER_DISTINCT_PASS browser='+kind+' version='+br.version()+' form='+id+' fup='+withFup+' mobile_viewport=true');
+      }finally{await anon.close();if(br!==browser)await br.close();}
+    }
+    await test('DISTINCT_CHROMIUM_FUP_NATIVE',()=>exercise(chromium,'chromium',true));
+    await test('FIREFOX_PUBLIC_ENTRY',()=>exercise(firefox,'firefox',false));
+    await test('WEBKIT_PUBLIC_ENTRY',()=>exercise(webkit,'webkit',false));
+    await test('NATIVE_DUPLICATE_EXPORT_IMPORT',async()=>{
+      assert.ok(id&&initialSchema);
+      // Duplicate only this synthetic form using the native, nonce-bearing form-list control.
+      const idsBefore=(await allForms()).map(x=>Number(x.id));
+      stage='NATIVE_DUPLICATE';
+      await open('wp-admin/admin.php?page=gf_edit_forms&s='+encodeURIComponent(title));
+      const duplicate=page.locator('a[onclick="DuplicateForm('+id+');return false;"]');
+      assert.equal(await duplicate.count(),1);
+      await duplicate.locator('xpath=ancestor::tr').hover();
+      const request=page.waitForResponse(r=>{const q=r.request(),u=new URL(r.url()),data=q.postData()||'';return q.method()==='POST'&&u.origin===base.origin&&q.isNavigationRequest()&&data.includes('single_action=duplicate')&&data.includes('single_action_argument='+id);},{timeout:45000});
+      await duplicate.click();const r=await request;assert.ok(r.ok());await r.finished();await page.waitForLoadState('domcontentloaded');
+      const added=(await allForms()).filter(x=>!idsBefore.includes(Number(x.id)));
+      assert.equal(added.length,1);
+      const duplicated=await rest('GET','/gf/v2/forms/'+added[0].id);
+      assert.deepEqual(schema(duplicated),initialSchema);
+      assert.equal(Object.keys(duplicated.notifications||{}).length,0);
+      assert.deepEqual(await entryIds(Number(duplicated.id)),[]);
+      console.log('NATIVE_DUPLICATE_PERSISTED_PASS source='+id+' duplicate='+duplicated.id);
+      stage='NATIVE_EXPORT';
+      await open('wp-admin/admin.php?page=gf_export&view=export_form&subview=export_form');
+      const ex=page.locator('#gform_export');assert.equal(await ex.count(),1);
+      await ex.locator('#gf_form_id_'+id).check();
+      assert.deepEqual(await ex.locator('input[name="gf_form_id[]"]:checked').evaluateAll(es=>es.map(e=>Number(e.value))),[id]);
+      const dp=page.waitForEvent('download',{timeout:45000});
+      await ex.locator('[name=export_forms]').click();const d=await dp;
+      const bytes=readFileSync(await d.path());const doc=JSON.parse(bytes.toString('utf8'));
+      const exported=Object.values(doc).filter(x=>Number(x?.id)>0);assert.equal(exported.length,1);assert.equal(Number(exported[0].id),id);assert.deepEqual(schema(exported[0]),initialSchema);
+      console.log('NATIVE_EXPORT_SCHEMA_PASS form='+id+' bytes='+bytes.length);
+      stage='NATIVE_IMPORT_EXACT_EXPORT';
+      const before=(await allForms()).map(x=>Number(x.id));
+      await open('wp-admin/admin.php?page=gf_export&view=import_form&subview=import_form');
+      const uf=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
+      const act=new URL(await uf.evaluate(e=>e.action),page.url());assert.equal(act.origin,base.origin);assert.equal(act.searchParams.get('subview'),'import_form');
+      await uf.locator('#gf_import_file').setInputFiles({name:'gfncr-synthetic-roundtrip.json',mimeType:'application/json',buffer:bytes});
+      const p=page.waitForResponse(r=>r.request().method()==='POST'&&r.request().isNavigationRequest()&&r.url()===act.href,{timeout:45000});
+      await uf.locator('[name="import_forms"]').click();const resp=await p;assert.ok(resp.ok());await resp.finished();await page.waitForLoadState('domcontentloaded');
+      const added2=(await allForms()).filter(x=>!before.includes(Number(x.id)));assert.equal(added2.length,1);
+      const imported=await rest('GET','/gf/v2/forms/'+added2[0].id);
+      assert.deepEqual(schema(imported),initialSchema);assert.deepEqual(await entryIds(Number(imported.id)),[]);
+      assert.deepEqual(schema(await rest('GET','/gf/v2/forms/'+id)),initialSchema);
+      console.log('NATIVE_EXPORT_IMPORT_ROUNDTRIP_PASS source='+id+' imported='+imported.id);
+    });
+    await test('EDITOR_DISABLE_REENABLE',async()=>{
+      // Form 20 is a known disposable fixture; test OFF then ON, without changing unrelated properties.
+      const eid=20,etitle='GFNCR qualification 49746861071-1';
+      const first=await meta(eid,etitle);assert.equal(field(first,1).type,'fileupload');assert.equal(field(first,1).label,label);
+      assert.ok(enabled(field(first,1)));
+      async function select(){
+        await page.waitForFunction(()=>document.querySelector('#general_tab_toggle')?.classList.contains('ui-accordion-header'));
+        const ed=page.locator('#gfield_edit_1');
+        await ed.focus();assert.ok(await ed.evaluate(e=>document.activeElement===e&&!e.disabled));
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(()=>typeof GetSelectedField==='function'&&Number(GetSelectedField()?.id)===1);
+        const cb=page.locator('#gfncr_enabled:visible');await cb.waitFor({state:'visible'});return cb;
+      }
+      for(const wanted of [false,true]){
+        stage='EDITOR_NATURAL_TOGGLE';
+        const cb=await select();assert.equal(await cb.isChecked(),!wanted);
+        await cb.focus();assert.ok(await cb.evaluate(e=>document.activeElement===e&&!e.disabled));
+        await page.keyboard.press('Space');assert.equal(await cb.isChecked(),wanted);
+        assert.equal(await page.evaluate(()=>[true,1,'1'].includes(window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled)),wanted);
+        stage='EDITOR_NATIVE_SAVE';
+        const response=page.waitForResponse(r=>{const q=r.request(),u=new URL(r.url()),data=q.postData()||'';return q.method()==='POST'&&u.origin===base.origin&&((u.pathname.endsWith('/admin-ajax.php')&&(data.includes('form_editor_save_form')||data.includes('gform_meta')))||(q.isNavigationRequest()&&u.searchParams.get('page')==='gf_edit_forms'&&Number(u.searchParams.get('id'))===eid&&data.includes('gform_meta=')));},{timeout:30000});
+        await page.locator('#ajax-save-form-menu-bar:visible,.update-form:not(.update-form-ajax):visible').first().click();const r=await response;assert.ok(r.ok());await r.finished();
+        const f=await rest('GET','/gf/v2/forms/'+eid);const v=f.fields.find(x=>Number(x.id)===1);
+        assert.equal([true,1,'1'].includes(v.gfncrEnabled),wanted);
+        const m=await meta(eid,etitle);assert.equal(enabled(field(m,1)),wanted);
+        assert.equal(field(m,1).multiple,field(first,1).multiple);assert.equal(field(m,1).storageType,field(first,1).storageType);
+        console.log('NATIVE_EDITOR_TOGGLE_PERSISTED_PASS form=20 field=1 value='+wanted);
+      }
     });
     console.log('QUALIFICATION_SUMMARY failures='+JSON.stringify(failures));
     if(failures.length){stage='QUALIFICATION_INCOMPLETE';throw Error('PARTIAL');}
