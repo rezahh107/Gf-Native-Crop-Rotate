@@ -132,21 +132,33 @@ async function main() {
       await open('wp-admin/admin.php?page=gf_new_form');
       const titleInput=page.locator('#template-library-form-title-input');
       const legacyTitle=page.locator('#new_form_title');
-      const blank=page.getByText('Create Blank Form',{exact:true});
+      const blank=page.locator('[class*="form-template-blank"] button').or(page.getByText('Create Blank Form',{exact:true}));
       await page.waitForFunction(()=>document.querySelector('#gf-template-library') || document.querySelector('#new_form_title'));
-      if(await legacyTitle.isVisible()){
+      const visible=async l=>await l.count()>0 && await l.first().isVisible();
+      const until=Date.now()+15000;
+      while(Date.now()<until && !await visible(titleInput) && !await visible(legacyTitle) && !await visible(blank))await page.waitForTimeout(300);
+      console.log('NEW_FORM_CONTROLS legacy_title='+await visible(legacyTitle)+' flyout_title='+await visible(titleInput)+' blank_card='+await visible(blank));
+      if(await visible(legacyTitle)){
         await legacyTitle.fill(title);
         stage='NATIVE_NEW_FORM_CREATE';
         await page.locator('#save_new_form').click();
       }else{
         stage='NATIVE_BLANK_TEMPLATE';
-        await blank.first().waitFor({state:'visible'});
-        await blank.first().click();
+        if(!await visible(titleInput)){
+          await blank.first().waitFor({state:'visible'});
+          await blank.first().click();
+        }
         await titleInput.waitFor({state:'visible'});
         await titleInput.fill(title);
         const flyout=page.locator('.gform-template-library__flyout');
+        const primary=flyout.getByRole('button',{name:/^(Create Blank Form|Create Form)$/i});
         stage='NATIVE_NEW_FORM_CREATE';
-        await flyout.getByRole('button',{name:'Create Blank Form',exact:true}).click();
+        if(await primary.count()===1)await primary.click();
+        else{
+          const button=flyout.locator('button[class*="primary"]:visible');
+          assert.equal(await button.count(),1);
+          await button.click();
+        }
       }
       await page.waitForURL(u=>u.origin===base.origin && u.searchParams.get('page')==='gf_edit_forms' && Number(u.searchParams.get('id'))>0,{timeout:45000});
       stage='NATIVE_NEW_FORM_READBACK';
