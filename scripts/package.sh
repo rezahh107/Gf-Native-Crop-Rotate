@@ -1,5 +1,5 @@
 #!/bin/sh
-# Development-only explicit allowlist; no vendor distributions or production release.
+# Installable development package, explicit allowlist; no vendor distributions or automatic publication.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 output=${1:-"$root/dist/gf-native-crop-rotate-dev.zip"}
@@ -22,4 +22,4 @@ touch -t 198001010000 "$tmp/stage/gf-native-crop-rotate/"*php "$tmp/stage/gf-nat
     gf-native-crop-rotate/languages/gf-native-crop-rotate-fa_IR.mo
 )
 mv -f "$tmp/package.zip" "$output"
-printf 'Created prototype development package (NOT GF-qualified): %s\n' "$output"
+printf 'Created installable development package (qualification scope in README): %s\n' "$output"
