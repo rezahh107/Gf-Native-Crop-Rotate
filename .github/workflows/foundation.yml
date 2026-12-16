@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   foundation:
@@ -19,6 +20,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Assert tested revision
         env:
@@ -26,3 +28,9 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Verify repository foundation
         run: sh scripts/verify.sh
+      - name: Release lifecycle contract tests
+        run: python3 tests/test_release.py
+      - name: Qualify exact release package without publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py prepare --out "$RUNNER_TEMP/gfncr-release-preview"

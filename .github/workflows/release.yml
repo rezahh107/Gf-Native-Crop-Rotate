@@ -1,0 +1,40 @@
+name: Publish GFNCR (explicit only)
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Exact qualified Main commit
+        required: true
+        type: string
+      digest:
+        description: ZIP SHA-256 from successful exact Main Foundation run
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: gfncr-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/main' && vars.GFNCR_PUBLICATION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Publish only exact qualified source and package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GFNCR_PUBLICATION_ENABLED: ${{ vars.GFNCR_PUBLICATION_ENABLED }}
+          EXPECTED_SOURCE: ${{ inputs.source }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          python3 scripts/release.py publish --out "$RUNNER_TEMP/gfncr-release" --source "$EXPECTED_SOURCE" --digest "$EXPECTED_DIGEST"
