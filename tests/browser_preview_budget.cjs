@@ -116,6 +116,35 @@ async function run(source, candidate, input, pair=false) {
   assert.deepEqual(newPair.outputs,oldPair.outputs,'preview change altered actual edited files');
   // Do not turn noisy process RSS into a deterministic gate; report actual observed resource delta.
   console.log('PREVIEW_RESOURCE_OBSERVATION old_peak_mib='+oldPair.peak.toFixed(1)+' new_peak_mib='+newPair.peak.toFixed(1)+' decoded_preview_surface_bound=480px');
+  // Independently construct a JPEG with EXIF orientation 6 (90 degrees clockwise).
+  const jpegBrowser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  let jpeg;
+  try{
+    const p=await jpegBrowser.newPage();
+    const raw=Buffer.from(await p.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=400;c.height=200;
+      const x=c.getContext('2d');x.fillStyle='#ff0000';x.fillRect(0,0,200,100);x.fillStyle='#00ff00';x.fillRect(200,0,200,100);x.fillStyle='#0000ff';x.fillRect(0,100,200,100);x.fillStyle='#ffff00';x.fillRect(200,100,200,100);
+      return c.toDataURL('image/jpeg',.95).split(',')[1];
+    }),'base64');
+    const exif=Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000','hex');
+    assert.equal(raw.subarray(0,2).toString('hex'),'ffd8');
+    jpeg=Buffer.concat([raw.subarray(0,2),exif,raw.subarray(2)]);
+  }finally{await jpegBrowser.close();}
+  const exifOutputs=[];
+  for(const [index,source] of scripts.entries()){
+    const b=await chromium.launch({headless:true,args:['--no-sandbox']});
+    try{
+      const p=await b.newPage();await p.setContent(fixture);await p.addScriptTag({content:source});
+      await p.locator('#input_1_1').setInputFiles({name:'portrait.jpg',mimeType:'image/jpeg',buffer:jpeg});
+      await p.locator('.gfncr-controls').waitFor({state:'visible'});
+      await p.waitForFunction(()=>document.querySelector('.gfncr-preview').naturalWidth===200&&document.querySelector('.gfncr-preview').naturalHeight===400);
+      await p.locator('.gfncr-crop').fill('100');await p.locator('.gfncr-rotate').click();await p.locator('.gfncr-confirm').click();
+      await p.waitForFunction(()=>document.querySelector('[name=gfncr_confirm_1_1]').value==='confirmed');
+      const out=await result(p,'input_1_1');assert.deepEqual([out.width,out.height,out.type],[400,200,'image/jpeg']);
+      exifOutputs.push(out);console.log('EXIF_ORIENTATION_PASS candidate='+index+' sha='+out.sha);
+    }finally{await b.close();}
+  }
+  assert.deepEqual(exifOutputs[0],exifOutputs[1],'preview change altered JPEG result');
   // Failure before handoff must be visible, pending, and recoverable; no original File remains.
   const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
   try{
