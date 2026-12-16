@@ -103,40 +103,48 @@ async function main() {
     await open('wp-admin/plugin-install.php?tab=upload');
     if (!(await page.locator('input[type="file"][name="pluginzip"]').isVisible())) throw Error('UPLOAD_CONTROL_UNAVAILABLE');
     console.log('REMOTE_HOST_PREFLIGHT_PASS gravityforms=' + version[0] + ' chromium=' + browser.version() + ' upload_control=true');
-    // Only the authorized disposable host. Never overwrite an existing plugin without a separate identity check.
+    // Resume the exact previously installed candidate. Never reinstall after an ambiguous result.
     if (!process.env.GFNCR_DEMO_PRODUCT_ZIP) return;
-    stage = 'EXACT_PRODUCT_INSTALL';
+    stage='EXISTING_PRODUCT_READBACK';
     await open('wp-admin/plugins.php');
-    const productRow = page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"]');
-    if (await productRow.count()) throw Error('EXISTING_PRODUCT_REQUIRES_READBACK');
-    await open('wp-admin/plugin-install.php?tab=upload');
-    const zip = readFileSync(process.env.GFNCR_DEMO_PRODUCT_ZIP);
-    console.log('PRODUCT_PACKAGE_SHA256=' + hash(zip));
-    const input = page.locator('input[type="file"][name="pluginzip"]');
-    await input.setInputFiles(process.env.GFNCR_DEMO_PRODUCT_ZIP);
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('#install-plugin-submit').click()]);
-    sameOrigin();
-    const activate = page.locator('a[href*="action=activate"][href*="gf-native-crop-rotate"]');
-    await activate.waitFor({state:'visible',timeout:30000});
-    stage = 'EXACT_PRODUCT_ACTIVATE';
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),activate.click()]);
-    sameOrigin();
-    await open('wp-admin/plugins.php');
-    await page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"].active').waitFor({state:'visible'});
-    console.log('PRODUCT_NATIVE_INSTALL_ACTIVATE_PASS version=0.1.0-dev');
-    // New synthetic form; import only an OFF native field, with no mail notifications.
-    stage = 'CREATE_SYNTHETIC_FORM';
-    const title = 'GFNCR qualification ' + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
-    const label = 'GFNCR synthetic image';
-    const fixture = {0:{title,description:'Synthetic disposable qualification only',labelPlacement:'top_label',descriptionPlacement:'below',validationPlacement:'below',button:{type:'text',text:'Submit synthetic image'},fields:[{id:1,type:'fileupload',label,isRequired:true,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:false}],notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]},version:version[0]};
-    await open('wp-admin/admin.php?page=gf_export&view=import_form');
-    await page.locator('#gf_import_file').setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
-    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('[name=import_forms]').click()]);
-    sameOrigin();
-    await open('wp-admin/admin.php?page=gf_edit_forms');
-    const link = page.getByRole('link',{name:title,exact:true});
-    await link.waitFor({state:'visible'});
-    assert.equal(await link.count(),1);
+    const productRow=page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"].active');
+    assert.equal(await productRow.count(),1);
+    assert.ok((await productRow.locator('.plugin-version-author-uri').innerText()).includes('0.1.0-dev'));
+    const directAsset=await context.request.get(url('wp-content/plugins/gf-native-crop-rotate/assets/js/handoff.js'),{maxRedirects:0});
+    assert.ok(directAsset.ok());
+    assert.equal(hash(await directAsset.body()),hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_JS)));
+    console.log('INSTALLED_PRODUCT_READBACK_PASS prior_native_install=true served_js_match=true');
+    const title='GFNCR qualification 49746861071-1';
+    const label='GFNCR synthetic image';
+    const fixture={0:{title,description:'Synthetic disposable qualification only',labelPlacement:'top_label',descriptionPlacement:'below',validationPlacement:'below',button:{type:'text',text:'Submit synthetic image'},fields:[{id:1,type:'fileupload',label,isRequired:true,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:false}],notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]},version:version[0]};
+    const formsPath='wp-admin/admin.php?page=gf_edit_forms&s='+encodeURIComponent(title);
+    async function lookup(){
+      await open(formsPath);
+      return page.locator('a[href*="page=gf_edit_forms"][href*="id="]').filter({hasText:new RegExp('^'+title+'$')});
+    }
+    stage='SYNTHETIC_FORM_READBACK';
+    let link=await lookup();
+    let count=await link.count();
+    assert.ok(count<=1);
+    console.log('SYNTHETIC_FORM_READBACK count='+count);
+    if(!count){
+      stage='IMPORT_SCREEN';
+      await open('wp-admin/admin.php?page=gf_export&view=import_form');
+      const uploadForm=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
+      const importFile=uploadForm.locator('input[type="file"]');
+      const importButton=uploadForm.locator('[name="import_forms"]');
+      console.log('IMPORT_SCREEN_CONTROLS form='+await uploadForm.count()+' file='+await importFile.count()+' submit='+await importButton.count()+' submit_visible='+await importButton.first().isVisible());
+      assert.equal(await uploadForm.count(),1);assert.equal(await importFile.count(),1);assert.equal(await importButton.count(),1);
+      stage='IMPORT_SELECT_FILE';
+      await importFile.setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+      stage='IMPORT_SUBMIT';
+      await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),importButton.click()]);
+      sameOrigin();
+      stage='IMPORT_FORM_READBACK';
+      link=await lookup();
+      await link.waitFor({state:'visible'});
+      assert.equal(await link.count(),1);
+    }
     const editorUrl = new URL(await link.getAttribute('href'),page.url());
     assert.equal(editorUrl.origin,base.origin);
     const id = Number(editorUrl.searchParams.get('id'));
