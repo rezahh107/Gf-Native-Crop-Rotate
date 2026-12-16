@@ -82,101 +82,70 @@ async function main() {
     assert.ok(directAsset.ok());
     assert.equal(hash(await directAsset.body()),hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_JS)));
     console.log('INSTALLED_PRODUCT_READBACK_PASS prior_native_install=true served_js_match=true');
-    const title='GFNCR qualification 49746861071-1';
+    // Independent core fixture. Form 20 is reserved for the natural editor qualification.
+    const title='GFNCR core qualification 16d10cb';
     const label='GFNCR synthetic image';
-    // Form 20 was read back after native import in run 49751040015. Verify exact title and field before mutation.
-    const id=20;
-    stage = 'EDITOR_OPT_IN';
-    const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
-    async function selectField(){
-      await page.waitForFunction(()=>Array.isArray(window.form?.fields) && window.form.fields.some(f=>Number(f.id)===1 && f.type==='fileupload'));
-      stage='EDITOR_FIELD_SELECT';
-      await page.locator('#field_1').hover();
-      const edit=page.locator('#gfield_edit_1');
-      await edit.waitFor({state:'visible'});
-      await edit.click();
-      await page.waitForFunction(()=>typeof GetSelectedField==='function' && Number(GetSelectedField()?.id)===1);
-      console.log('NATIVE_FIELD_SELECTED_PASS id=1');
-      stage='EDITOR_SETTINGS_VISIBILITY';
-      const state=async()=>page.evaluate(()=>{
-        const e=document.querySelector('#gfncr_enabled'), g=document.querySelector('#general_tab_toggle');
-        return {checkbox_present:!!e,checkbox_visible:!!e?.getClientRects().length,setting_registered:typeof fieldSettings!=='undefined'&&String(fieldSettings.fileupload).includes('.gfncr_setting'),general_present:!!g,general_expanded:g?.getAttribute('aria-expanded'),selected:Number(GetSelectedField()?.id)===1};
-      });
-      const before=await state();console.log('EDITOR_CONTROL_STATE '+JSON.stringify(before));
-      assert.ok(before.checkbox_present&&before.setting_registered&&before.selected);
-      if(!before.checkbox_visible){
-        const general=page.locator('#general_tab_toggle');
-        if(await general.isVisible() && await general.getAttribute('aria-expanded')==='false')await general.click();
-      }
-      await page.locator('#gfncr_enabled:visible').waitFor({state:'visible'});
-      console.log('NATIVE_GFNCR_SETTING_VISIBLE_PASS');
+    const fixture={0:{title,description:'Synthetic core qualification only; no personal data',labelPlacement:'top_label',descriptionPlacement:'below',validationPlacement:'below',button:{type:'text',text:'Submit synthetic image'},fields:[{id:1,type:'fileupload',label,isRequired:true,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:true}],notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]},version:version[0]};
+    const formsPath='wp-admin/admin.php?page=gf_edit_forms&s='+encodeURIComponent(title);
+    async function lookup(){
+      await open(formsPath);
+      return page.locator('#form_list_form strong a[href*="page=gf_edit_forms"][href*="id="]').filter({hasText:new RegExp('^'+title+'$')});
     }
+    stage='CORE_FIXTURE_LOOKUP';
+    let link=await lookup();
+    let count=await link.count();
+    assert.ok(count<=1);
+    console.log('CORE_FIXTURE_COUNT='+count);
+    if(!count){
+      stage='CORE_NATIVE_IMPORT';
+      await open('wp-admin/admin.php?page=gf_export&view=import_form&subview=import_form');
+      const uploadForm=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
+      assert.equal(await uploadForm.count(),1);
+      const importAction=new URL(await uploadForm.evaluate(el=>el.action),page.url());
+      assert.equal(importAction.origin,base.origin);
+      assert.equal(importAction.searchParams.get('subview'),'import_form');
+      await uploadForm.locator('#gf_import_file').setInputFiles({name:'gfncr-core-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+      const responsePromise=page.waitForResponse(r=>r.request().method()==='POST'&&r.request().isNavigationRequest()&&r.url()===importAction.href,{timeout:45000});
+      await uploadForm.locator('[name="import_forms"]').click();
+      const response=await responsePromise;
+      assert.ok(response.ok());await response.finished();await page.waitForLoadState('domcontentloaded');
+      sameOrigin();
+      assert.equal(await page.locator('.gf-notice.notice-error').count(),0);
+      stage='CORE_IMPORT_READBACK';
+      link=await lookup();await link.waitFor({state:'visible'});assert.equal(await link.count(),1);
+    }
+    const editorUrl=new URL(await link.getAttribute('href'),page.url());
+    assert.equal(editorUrl.origin,base.origin);
+    const id=Number(editorUrl.searchParams.get('id'));
+    assert.ok(Number.isSafeInteger(id)&&id>0&&id!==20);
+    const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
+    stage='CORE_EDITOR_META_READBACK';
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
-    const identity=await page.evaluate(()=>({id:Number(window.form.id),title:window.form.title,fields:window.form.fields.map(f=>({id:Number(f.id),type:f.type}))}));
-    console.log('EXACT_FORM_IDENTITY id_match='+(identity.id===id)+' title_match='+(identity.title===title)+' field_shape='+JSON.stringify(identity.fields.map(f=>({id:f.id,type:['fileupload','submit'].includes(f.type)?f.type:'OTHER'}))));
-    assert.equal(identity.id,id);assert.equal(identity.title,title);
-    assert.equal(identity.fields.filter(f=>f.id===1&&f.type==='fileupload').length,1);
-    assert.ok(identity.fields.every(f=>f.id===1&&f.type==='fileupload'||f.type==='submit'));
-    assert.ok(identity.fields.filter(f=>f.type==='submit').length<=1);
-    await selectField();
-    stage='IMPORTED_FIELD_CONTRACT';
-    const meta=await page.evaluate(()=>{const f=window.form.fields.find(f=>Number(f.id)===1);return {id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled};});
-    console.log('IMPORTED_FIELD_CONTRACT id_match='+(meta.id===1)+' type_match='+(meta.type==='fileupload')+' label_match='+(meta.label===label)+' required='+[true,1,'1'].includes(meta.required)+' single='+[false,0,'0',null,undefined].includes(meta.multiple)+' extensions_match='+(String(meta.extensions).replace(/\s/g,'')==='png,jpg,jpeg')+' enabled='+[true,1,'1'].includes(meta.enabled));
-    assert.equal(meta.id,1);assert.equal(meta.type,'fileupload');assert.equal(meta.label,label);
-    assert.ok([true,1,'1'].includes(meta.required));
-    assert.ok([false,0,'0',null,undefined].includes(meta.multiple));
-    assert.equal(String(meta.extensions).replace(/\s/g,''),'png,jpg,jpeg');
-    assert.equal(await page.locator('#gfncr_enabled:visible').isChecked(),false);
-    console.log('IMPORTED_NATIVE_FIELD_READBACK_PASS default_off=true required=true single=true');
-    stage='EDITOR_ENABLE_CHECKBOX';
-    await page.locator('#gfncr_enabled:visible').check();
-    assert.equal(await page.evaluate(()=>window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled),true);
-    console.log('NATIVE_EDITOR_CHECKBOX_CHANGED_PASS');
-    stage='EDITOR_SAVE';
-    const save=page.locator('#ajax-save-form-menu-bar, .update-form:not(.update-form-ajax)').first();
-    // Observe the actual save request and allow it to complete before reading back.
-    const saveResponse=page.waitForResponse(r=>{
-      const req=r.request(), u=new URL(r.url());
-      if(req.method()!=='POST'||u.origin!==base.origin)return false;
-      const body=req.postData()||'';
-      return u.pathname.endsWith('/admin-ajax.php') && /(?:^|&)action=form_editor_save_form(?:&|$)|"action"\s*:\s*"form_editor_save_form"|name="action"\r?\n\r?\nform_editor_save_form/.test(body)
-        || req.isNavigationRequest() && u.searchParams.get('page')==='gf_edit_forms' && Number(u.searchParams.get('id'))===id && body.includes('gform_meta=');
-    },{timeout:45000});
-    await save.click();
-    const saved=await saveResponse;
-    assert.ok(saved.ok()); await saved.finished();
-    console.log('NATIVE_EDITOR_SAVE_RESPONSE status='+saved.status());
-    await open(editorPath);
-    await selectField();
-    assert.equal(await page.locator('#gfncr_enabled:visible').isChecked(),true);
-    assert.equal(await page.evaluate(()=>window.form.fields.find(f=>Number(f.id)===1).gfncrEnabled),true);
-    assert.ok(await page.evaluate(()=>[false,0,'0',null,undefined].includes(window.form.fields.find(f=>Number(f.id)===1).multipleFiles)));
-    console.log('NATIVE_EDITOR_OPT_IN_SAVE_READBACK_PASS form=' + id + ' field=1');
-    // Blank-form defaults may send email. Disable only this synthetic form's active notifications, then verify readback.
-    stage='SYNTHETIC_NOTIFICATIONS_OFF';
-    const notificationPath='wp-admin/admin.php?page=gf_edit_forms&view=settings&subview=notification&id='+id;
-    await open(notificationPath);
-    const toggles=page.locator('button.gform-status--active[onclick*="ToggleActive"]');
-    for(let i=0;i<10 && await toggles.count();i++){
-      const count=await toggles.count();
-      await toggles.first().click();
-      await page.waitForFunction(n=>document.querySelectorAll('button.gform-status--active[onclick*="ToggleActive"]').length<n,count);
-    }
-    await open(notificationPath);
-    assert.equal(await toggles.count(),0);
-    // The editor deliberately omits notifications. Verify the actual notification list, never an omitted object.
-    assert.equal(new URL(page.url()).searchParams.get('subview'),'notification');
-    await page.locator('#gform_notification_list_action').waitFor({state:'attached'});
-    assert.equal(await page.locator('.gform-status--active').count(),0);
-    console.log('SYNTHETIC_NOTIFICATIONS_DISABLED_PASS');
+    const meta=await page.evaluate(()=>{
+      const f=window.form.fields.find(f=>Number(f.id)===1);
+      return {id:Number(window.form.id),title:window.form.title,types:window.form.fields.map(f=>f.type),field:f?{id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled}:null};
+    });
+    assert.equal(meta.id,id);assert.equal(meta.title,title);
+    assert.ok(meta.types.every(t=>['fileupload','submit'].includes(t))&&meta.types.filter(t=>t==='fileupload').length===1);
+    assert.equal(meta.field.id,1);assert.equal(meta.field.type,'fileupload');assert.equal(meta.field.label,label);
+    assert.ok([true,1,'1'].includes(meta.field.required));assert.ok([true,1,'1'].includes(meta.field.enabled));
+    assert.ok([false,0,'0',null,undefined].includes(meta.field.multiple));
+    assert.equal(String(meta.field.extensions).replace(/\s/g,''),'png,jpg,jpeg');
+    console.log('CORE_FIXTURE_NATIVE_IMPORT_READBACK_PASS form='+id+' field=1 opt_in=true natural_editor=NOT_PROVEN');
+    stage='CORE_NOTIFICATIONS_READBACK';
+    await open('wp-admin/admin.php?page=gf_edit_forms&view=settings&subview=notification&id='+id);
+    await page.locator('#notification_list_form').waitFor({state:'attached'});
+    assert.equal(await page.locator('#notification_list_form .gform-status--active').count(),0);
+    console.log('CORE_SYNTHETIC_NOTIFICATIONS_OFF_PASS');
     // The real GF preview exercises native postback. It is not proof of an anonymous embedded page.
     const preview='?gf_page=preview&id='+id;
     const entries='wp-admin/admin.php?page=gf_entries&id='+id;
     const formSelector='#gform_'+id, inputSelector='#input_'+id+'_1';
     const entryIds=async()=>{
       await open(entries);
-      return await page.locator('input[name="entry[]"]').evaluateAll(nodes=>nodes.map(el=>Number(el.value)).filter(Number.isSafeInteger));
+      await page.locator('#entry_list_form').waitFor({state:'attached'});
+      return await page.locator('#entry_list_form input[name="entry[]"]').evaluateAll(nodes=>nodes.map(el=>Number(el.value)).filter(Number.isSafeInteger));
     };
     stage='FRESH_FORM_NO_ENTRIES';
     assert.deepEqual(await entryIds(),[]);
