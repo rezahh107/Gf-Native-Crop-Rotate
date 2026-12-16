@@ -1,6 +1,6 @@
 # GF Native Crop & Rotate
 
-**0.1.1-dev — targeted host-admission and memory correction; new authentic qualification pending. Not a public release.**
+**0.1.1-dev — qualified for bounded use on the demonstrated host configuration. Not a public release.**
 
 GFNCR enhances selected native Gravity Forms Single File Upload fields with mandatory crop confirmation, optional 90-degree rotation and conditional image optimization. Gravity Forms remains the sole owner of upload, server validation, file storage, Entry association and confirmation. No separate uploader, database, external processing service or front-end framework is used.
 
@@ -25,9 +25,21 @@ Do not turn on the feature for Multi-File (even maxFiles=1), or change an existi
 - The server preserves GF's own validation failures, rejects observed pending edits and unconfirmed new native uploads, and checks uploaded JPEG/PNG header/type/extension. The client marker is **not** an unforgeable proof of human editing. There is no claim of complete malicious decoder-input defense.
 - Missing Gravity Forms is handled by an admin dependency notice. The conservative admission floor is GF 3.1.3 and the current major API generation (below 4), with a native GFAPI capability check. Later 3.x versions are not claimed qualified merely by admission. Unsupported present hosts get an admin notice and no editor/assets; existing opted-in fields reject through the native field-validation hook where the host actually invokes it. No promise of enforcement on an unknown host lacking that hook. A browser missing necessary editing APIs receives visible feedback. The plugin ships a Persian MO catalog and local language-aware browser controls. Actual locale loading and physical-device behavior must be distinguished from isolated RTL/mobile-viewport evidence.
 
-## Verified runtime baseline (2026-12-16)
+## Current qualification (2026-12-16)
 
-The historical, qualified runtime subject is `16d10cb33a1b97044950eb5affaef41e78b87324`. The 0.1.1-dev correction changes PHP and JavaScript and requires affected-path qualification. Its previously installed ZIP SHA-256 is `f3d5b75567e410114c210098dd3d1241d2eac1c0ac373fd8ade85cf4ca518a7d`. Documentation-only revisions must preserve the PHP, JavaScript and MO bytes if they reuse these runtime observations.
+Exact runtime subject: `2b8a8f9f79b28ca0bbba09a4ec12dae7a0c28892`. [Authentic upgrade and affected-path qualification 49770125393](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49770125393) passed on the authorized disposable Demo, with actual Gravity Forms 3.1.3, File Upload Pro 1.5.17, PersianGravity 5.0.0, Gravity Flow 3.1.0 and GF Bulk Rename Counter 2.4.2 active. The preceding system report on the same host recorded WordPress 7.2, PHP 8.3.37 and DB server 11.4.14. Browser families Chromium 140.0.7339.16, Firefox 141.0 and WebKit 26.0 were exercised in mobile viewports. Chromium also uploaded through FUP on another field of the same form.
+
+- Native ZIP upgrade from 0.1.0-dev to active 0.1.1-dev: package SHA-256 `4e19ada2adfc70a46812eaa4ae8fc1361ca57cc68340536f836c7e3e89797718`. Installed PHP, JS and MO readback matched the exact subject. PHP SHA-256 `efe319a658a7541e93eba1fa9dd52263167202ffd4058a54796adf73d03c3308`, JS `5ae4e6ef36db11cc65f6a1a511c5fb6a844784cc56e1eb13009f8c8dd7dd9016`, MO `2559190e451105d0cb8fa0eeb7bbf0b51a683cd070514af96699a527c4c2cbad`.
+- Synthetic legacy form 27, Entry 2232: native single URL, FUP array and independent saved-file digests preserved; exact API value digest `0ba1409212c508ea688dbf7ba8a9f1819c4da283446dbec88f520b7c004a0313` unchanged after upgrade, natural opt-in and new submissions. Form schema digest unchanged across upgrade, then only expected opt-in changed. This is native API and file evidence, not raw database inspection.
+- Exact old/new product JavaScript browser differential: peak aggregate RSS increase 254.6 versus 151.0 MiB on the exercised workload; output geometry, byte equivalence, EXIF orientation, PNG transparency and preview failure recovery passed. This is not a universal device memory guarantee.
+- [Foundation 49770091965](https://github.com/rezahh107/Gf-Native-Crop-Rotate/actions/runs/49770091965) passed on the exact runtime subject, including the bounded unsupported-host behavior contracts.
+- Previous real postback/iframe/modern AJAX, invalid configuration, FUP isolation, native recovery and GFBRC ALL/NEW evidence is retained for unchanged behavior. New qualification covers affected paths, not a replay of every prior test or an exhaustive audit of the coexisting plugins.
+
+Technical acceptance is bounded to the demonstrated configuration and applicable native browser capabilities. The admission policy (GF 3.1.3 up to, but not including, 4) is not qualification of every 3.x release. Unknown major generations, other host combinations and physical low-memory devices are not asserted supported. Any README-only descendant may inherit this runtime evidence only if PHP, JS and MO are byte-identical; its archive digest differs from the native-upgraded ZIP and must be recorded separately. No production deployment or public distribution is authorized by this verdict.
+
+## Earlier verified runtime baseline (2026-12-16)
+
+The historical, qualified runtime subject is `16d10cb33a1b97044950eb5affaef41e78b87324`. The 0.1.1-dev correction changes PHP and JavaScript; affected-path qualification is recorded above. Its previously installed ZIP SHA-256 is `f3d5b75567e410114c210098dd3d1241d2eac1c0ac373fd8ade85cf4ca518a7d`. Documentation-only revisions must preserve the PHP, JavaScript and MO bytes if they reuse these runtime observations.
 
 | Evidence | Actual scope |
 |---|---|
