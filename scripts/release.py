@@ -123,7 +123,15 @@ class GitHub:
         return json.loads(command("gh", "api", self.base+"/"+endpoint, *args))
 
     def pages(self, endpoint):
-        return [item for page in self.api(endpoint, "--paginate", "--slurp") for item in page]
+        pages = self.api(endpoint, "--paginate", "--slurp")
+        result = []
+        for page in pages:
+            if isinstance(page, dict):
+                key = "workflow_runs" if "workflow_runs" in page else "jobs"
+                page = page[key]
+            require(isinstance(page, list), "unexpected paginated response")
+            result.extend(page)
+        return result
 
     def main(self):
         return self.api("git/ref/heads/main")["object"]["sha"]
@@ -171,7 +179,7 @@ class GitHub:
 
     def foundation(self, source, expected_digest):
         runs = self.pages(f"actions/workflows/foundation.yml/runs?head_sha={source}&event=push&per_page=100")
-        for run in runs:
+        for run in sorted(runs, key=lambda r:r["id"]):
             if (run["head_sha"] != source or run["head_branch"] != "main"
                     or run["event"] != "push" or run["conclusion"] != "success"
                     or run["path"].split("@")[0] != FOUNDATION):
@@ -230,6 +238,10 @@ def prepare(root, out, api, production=False):
     release_notes = notes(root, version)
     evidence = qualification(root, api)
     members = package_members(root, production)
+    for name, data in members.items():
+        relative = name.removeprefix(PREFIX)
+        source_path = "docs/RELEASE_README.md" if relative == "README.md" else relative
+        require(source_bytes(root, source, source_path) == data, "untracked or changed member: "+source_path)
     out.mkdir(parents=True, exist_ok=False)
     filename = "gf-native-crop-rotate-"+version+".zip"
     archive = out/filename
@@ -288,6 +300,7 @@ def check_assets(api, release, out, manifest, complete):
 
 def publish_candidate(api, out, manifest, notes_text, expected_source, expected_digest):
     require(manifest["production_shaped"], "development package cannot publish")
+    require(sha((out/manifest["filename"]).read_bytes()) == manifest["sha256"], "local package changed before publish")
     stable_tuple(manifest["version"])
     require(manifest["source"] == expected_source and api.main() == expected_source, "integrated source moved")
     require(manifest["sha256"] == expected_digest, "rebuilt ZIP differs from qualified digest")
@@ -308,7 +321,7 @@ def publish_candidate(api, out, manifest, notes_text, expected_source, expected_
             if name in check_assets(api, current, out, manifest, False):
                 api.upload(current, out/name)
         current = release_state(api, manifest, body)
-        require(current["id"] == release["id"] and current["draft"], "draft changed")
+        require(current and current["id"] == release["id"] and current["draft"], "draft changed")
         check_assets(api, current, out, manifest, True)
         require(api.main() == expected_source, "Main moved before publication")
         api.publish(current)
