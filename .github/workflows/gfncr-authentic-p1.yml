@@ -32,7 +32,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      GFNCR_SUBJECT_SHA: '8435f4f4bd43bbbabf076b532d0f31c8eb01cb1f'
+      GFNCR_SUBJECT_SHA: '16d10cb33a1b97044950eb5affaef41e78b87324'
       GFNCR_SOURCE_REPO: 'rezahh107/Gf-Native-Crop-Rotate'
       GFNCR_GF_SHA: ${{ vars.GFNCR_GF_SHA256 }}
       GFNCR_GF_SIZE: ${{ vars.GFNCR_GF_BYTES }}
@@ -65,7 +65,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: rezahh107/Gf-Native-Crop-Rotate
-          ref: 8435f4f4bd43bbbabf076b532d0f31c8eb01cb1f
+          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
           path: subject
           persist-credentials: false
       - name: Obtain authorized vendor ZIP (no public fallback)
@@ -285,10 +285,18 @@ jobs:
           GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
         run: |
           set -eu
-          if [ -z "$GFNCR_DEMO_URL" ] || [ -z "$GFNCR_DEMO_USERNAME" ] || [ -z "$GFNCR_DEMO_PASSWORD" ]; then
+          missing=0
+          for name in GFNCR_DEMO_URL GFNCR_DEMO_USERNAME GFNCR_DEMO_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "BLOCKED: MISSING $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
             echo "BLOCKED: MISSING_DEMO_CONFIGURATION; no remote host contacted"
             exit 1
           fi
+          echo "DEMO_CONFIGURATION_PRESENT; values not logged"
       - name: Checkout trusted branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
