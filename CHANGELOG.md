@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.2]
+
+- Add a local getting-started guide and permission-aware link to Gravity Forms from the installed plugins list.
+- Show actual host admission status and field-specific eligibility and extension guidance in the native editor.
+- Preserve per-field opt-in, existing settings, native upload ownership and image processing. No separate settings page or new dependency.
+
 ## [0.1.1]
 
 First official version of GF Native Crop & Rotate. Native single-file crop confirmation, rotation, selective optimization, Persian support, safe host admission and bounded upgrade/preservation qualification. No functional change from the accepted development baseline; stable version metadata and GPL-2.0-or-later license.

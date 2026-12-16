@@ -4,7 +4,7 @@ Enhances selected native Gravity Forms single-file upload fields with required c
 
 ## Installation and use
 
-Use an authorized WordPress installation with genuine Gravity Forms active. Back up files and database before changing an existing site. Install the plugin ZIP using Plugins > Add New > Upload Plugin, activate, then enable Native Crop & Rotate on the intended native single-file field and save. Leave Multiple Files off; do not enable File Upload Pro on the same field. Use native JPG/JPEG/PNG extension, size and required-field settings. Select a JPEG or PNG, adjust and confirm crop, then submit. Confirm the saved file on the correct Entry. No server build tooling is needed.
+Use an authorized WordPress installation with genuine Gravity Forms active. Back up files and database before changing an existing site. Install the plugin ZIP using Plugins > Add New > Upload Plugin, activate, then open the Getting started with Crop & Rotate disclosure in the installed plugins list. Follow Edit forms to the intended form, select the native File Upload field, read its live eligibility and extension guidance in General settings, enable Native Crop & Rotate and save. Leave Multiple Files off; do not enable File Upload Pro on the same field. Use native JPG/JPEG/PNG extension, size and required-field settings. Select a JPEG or PNG, adjust and confirm crop, then submit. Confirm the saved file on the correct Entry. No server build tooling is needed.
 
 ## Support and limitations
 

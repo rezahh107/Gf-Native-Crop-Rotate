@@ -21,7 +21,11 @@ function add_filter($hook,$callback,...$args) { $GLOBALS['hooks'][$hook]=$callba
 function is_admin() { return false; }
 function plugin_basename($file) { return 'gf-native-crop-rotate/'.basename($file); }
 function load_plugin_textdomain(...$args) { $GLOBALS['textdomain_load']=$args; }
-function current_user_can($cap) { return $cap==='activate_plugins' && ($GLOBALS['can_activate_plugins']??false); }
+function current_user_can($cap) { return $cap==='activate_plugins' ? ($GLOBALS['can_activate_plugins']??false) : in_array($cap,$GLOBALS['caps']??[],true); }
+function is_network_admin() { return $GLOBALS['network']??false; }
+function esc_html($s) { return htmlspecialchars((string)$s,ENT_QUOTES); }
+function esc_url($s) { return esc_html($s); }
+function admin_url($s) { return 'https://invalid.example/wp-admin/'.$s; }
 function wp_doing_ajax() { return false; }
 function esc_attr($s) { return htmlspecialchars((string)$s,ENT_QUOTES); }
 function esc_html__($s,$d) { return $s; }
@@ -44,6 +48,10 @@ $notice=$GLOBALS['hooks']['admin_notices']??null;
 if ($notice!=='gfncr_missing_dependency_notice' || isset($GLOBALS['hooks']['gform_field_validation'])) { throw new RuntimeException('Missing GF dependency is silent or GF hooks registered prematurely'); }
 ob_start(); $notice(); $warning=ob_get_clean();
 if (!str_contains($warning,'Gravity Forms') || !str_contains($warning,'notice-warning')) { throw new RuntimeException('Missing host notice absent'); }
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if (!str_contains($guide,'Gravity Forms is not active') || str_contains($guide,'gfncr-forms-link')) throw new RuntimeException('Missing-host guide not actionable');
+ob_start();gfncr_plugin_guide('unrelated/plugin.php');$guide=ob_get_clean();
+if ($guide!=='' || gfncr_plugin_links([])!==[]) throw new RuntimeException('Guide leaked to unrelated row or missing-host navigation exposed');
 $GLOBALS['can_activate_plugins']=false;
 ob_start(); $notice(); $warning=ob_get_clean();
 if ($warning!=='') { throw new RuntimeException('Dependency warning leaked to unauthorized role'); }
@@ -136,4 +144,21 @@ foreach (['gpfupEnable','gpfupUpgradeToMultipleFiles'] as $property) {
         if (!gfncr_eligible($clean)) { throw new RuntimeException('Inactive Perk flag rejected'); }
     }
 }
+$GLOBALS['caps']=['gravityforms_edit_forms'];
+$links=gfncr_plugin_links(['deactivate'=>'existing']);
+if (!str_contains($links['gfncr_forms'],'page=gf_edit_forms') || $links['deactivate']!=='existing') throw new RuntimeException('Navigation absent or native links altered');
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if (!str_contains($guide,'<details') || !str_contains($guide,'3.1.3') || !str_contains($guide,'12 MiB')) throw new RuntimeException('Local guide incomplete');
+GFForms::$version='4.0';if (isset(gfncr_plugin_links([])['gfncr_forms'])) throw new RuntimeException('Unsupported host edit link');
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if (!str_contains($guide,'Host not admitted') || str_contains($guide,'gfncr-forms-link')) throw new RuntimeException('Incorrect unsupported status');
+GFForms::$version='3.1.3';$GLOBALS['caps']=[];$GLOBALS['can_activate_plugins']=false;
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if ($guide!=='' || gfncr_plugin_links([])!==[]) throw new RuntimeException('Unauthorized guide/link');
+$GLOBALS['can_activate_plugins']=true;
+ob_start();gfncr_plugin_guide(plugin_basename($entry));$guide=ob_get_clean();
+if (!str_contains($guide,'do not have permission') || str_contains($guide,'gfncr-forms-link')) throw new RuntimeException('Capability explanation missing');
+$GLOBALS['caps']=['gravityforms_edit_forms'];$GLOBALS['network']=true;
+if (gfncr_plugin_links([])!==[]) throw new RuntimeException('Network context wrong');
+$GLOBALS['network']=false;
 echo "Bootstrap, field-scoped eligibility, handoff marker contract PASS (stubbed host, not GF).\n";

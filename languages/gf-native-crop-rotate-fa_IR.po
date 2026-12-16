@@ -1,14 +1,11 @@
 msgid ""
-msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.1\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
+msgstr "Project-Id-Version: GF Native Crop & Rotate 0.1.2\nLanguage: fa_IR\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "GF Native Crop & Rotate is inactive because Gravity Forms is not active. Activate Gravity Forms to enable image editing."
 msgstr "افزونه GF Native Crop & Rotate به دلیل غیرفعال بودن Gravity Forms در حال حاضر کار نمی‌کند. برای فعال شدن ویرایش تصویر، Gravity Forms را فعال کنید."
 
 msgid "Enable Native Crop & Rotate (single-file only)"
 msgstr "فعال‌سازی برش و چرخش بومی تصویر (فقط فایل تکی)"
-
-msgid "Do not enable GP File Upload Pro on this same field."
-msgstr "در همین فیلد GP File Upload Pro را فعال نکنید."
 
 msgid "Only native Single File Upload without GP File Upload Pro or pending Multi-File conversion is supported; no configuration was changed."
 msgstr "فقط بارگذاری بومی فایل تکی، بدون GP File Upload Pro یا تبدیل معلق به چندفایلی، پشتیبانی می‌شود. هیچ تنظیمی تغییر نکرد."
@@ -48,3 +45,78 @@ msgstr "برش و چرخش بومی در این نسخه Gravity Forms در دس
 
 msgid "Native Crop & Rotate is unavailable on this host. Submission is blocked for this field until a supported host is restored or Crop & Rotate is turned off."
 msgstr "برش و چرخش بومی در این میزبان در دسترس نیست. تا بازگرداندن میزبان پشتیبانی‌شده یا غیرفعال‌کردن برش و چرخش، ارسال این فیلد مسدود است."
+
+msgid "Edit forms"
+msgstr "ویرایش فرم‌ها"
+
+msgid "Getting started with Crop & Rotate"
+msgstr "راهنمای شروع برش و چرخش تصویر"
+
+msgid "Gravity Forms is not active. Install or activate a genuine supported Gravity Forms version before configuring fields."
+msgstr "افزونه Gravity Forms فعال نیست. پیش از تنظیم فیلدها، نسخه معتبر و سازگار آن را نصب یا فعال کنید."
+
+msgid "Installed Gravity Forms version:"
+msgstr "نسخه نصب‌شده Gravity Forms:"
+
+msgid "Host admission checks passed; this does not guarantee every version or integration."
+msgstr "شرایط اولیه سازگاری میزبان برقرار است؛ این به معنای تضمین همه نسخه‌ها یا ترکیب افزونه‌ها نیست."
+
+msgid "Host not admitted. Use a compatible Gravity Forms version and working native APIs before enabling this feature."
+msgstr "میزبان سازگار تشخیص داده نشد. پیش از فعال‌سازی، از نسخه سازگار Gravity Forms و رابط‌های بومی سالم استفاده کنید."
+
+msgid "Requires PHP 8.2 or newer and Gravity Forms 3.1.3 to below 4.0 with the required native APIs. Tested on Gravity Forms 3.1.3."
+msgstr "نیازمند PHP نسخه ۸٫۲ یا جدیدتر و Gravity Forms از ۳٫۱٫۳ تا پیش از ۴٫۰ با رابط‌های بومی لازم است. آزمون واقعی روی Gravity Forms ۳٫۱٫۳ انجام شده است."
+
+msgid "You do not have permission to edit forms. Ask an authorized form editor to configure the field."
+msgstr "شما مجوز ویرایش فرم‌ها را ندارید. از مدیر مجاز فرم بخواهید فیلد را تنظیم کند."
+
+msgid "Open Gravity Forms"
+msgstr "باز کردن فرم‌های Gravity Forms"
+
+msgid "Open the intended form and select a native File Upload field in its General settings."
+msgstr "فرم موردنظر را باز کنید و در تنظیمات عمومی فیلد بومی بارگذاری فایل را انتخاب کنید."
+
+msgid "Leave Multiple Files off and File Upload Pro off on this field. Set allowed extensions to jpg, jpeg, png. Keep the native size and required settings appropriate for your form."
+msgstr "بارگذاری چند فایل و File Upload Pro را در همین فیلد غیرفعال نگه دارید. پسوندهای مجاز را jpg, jpeg, png تنظیم کنید. محدودیت حجم و الزامی بودن بومی را متناسب با فرم تعیین کنید."
+
+msgid "Enable Native Crop & Rotate on the field and save the form. It is off by default and does not change other fields."
+msgstr "برش و چرخش تصویر را روی فیلد فعال و فرم را ذخیره کنید. این قابلیت به‌صورت پیش‌فرض خاموش است و فیلدهای دیگر را تغییر نمی‌دهد."
+
+msgid "Preview the form and select a test image. Adjust the crop, rotate if needed, confirm the edited image and submit a test entry. Check the saved image in Entries if you have permission."
+msgstr "فرم را پیش‌نمایش کنید و یک تصویر آزمایشی انتخاب کنید. برش را تنظیم کنید، در صورت نیاز بچرخانید، تصویر را تأیید و یک ورودی آزمایشی ارسال کنید. در صورت داشتن مجوز، تصویر ذخیره‌شده را در ورودی‌ها بررسی کنید."
+
+msgid "JPEG and PNG only. Input limit: 12 MiB, 6000 pixels per edge and 16 million pixels total. Native file size and extension restrictions still apply. Optimization is conditional; browser memory and device support vary."
+msgstr "فقط JPEG و PNG. سقف ورودی: ۱۲ مِبی‌بایت، ۶۰۰۰ پیکسل در هر ضلع و مجموع ۱۶ میلیون پیکسل. محدودیت‌های بومی حجم و پسوند همچنان معتبرند. بهینه‌سازی مشروط است و ظرفیت حافظه و سازگاری دستگاه‌ها متفاوت است."
+
+msgid "File Upload Pro may be used on other fields. Existing entries are not migrated. To stop editing, turn off the setting and save the form; deactivating the plugin removes its enforcement."
+msgstr "File Upload Pro می‌تواند روی فیلدهای دیگر استفاده شود. ورودی‌های قبلی مهاجرت داده نمی‌شوند. برای توقف ویرایش، گزینه فیلد را خاموش و فرم را ذخیره کنید؛ با غیرفعال‌کردن افزونه، الزام آن نیز برداشته می‌شود."
+
+msgid "Users must confirm the crop before submission and may rotate the image. Save the form, then test with a JPEG or PNG."
+msgstr "کاربر پیش از ارسال باید برش را تأیید کند و می‌تواند تصویر را بچرخاند. فرم را ذخیره کنید و با JPEG یا PNG آزمایش کنید."
+
+msgid "Turn off Multiple Files to use native single-file editing."
+msgstr "برای ویرایش بومی فایل تکی، بارگذاری چند فایل را خاموش کنید."
+
+msgid "Resolve File Upload Pro or pending multi-file conversion on this field."
+msgstr "تداخل File Upload Pro یا تبدیل معلق به چندفایلی را در همین فیلد رفع کنید."
+
+msgid "Required form-editor API is unavailable."
+msgstr "رابط لازم ویرایشگر فرم در دسترس نیست."
+
+msgid "Editing is enabled but incompatible. Resolve the conflict or turn editing off before saving."
+msgstr "ویرایش فعال است اما سازگار نیست. پیش از ذخیره، تداخل را رفع کنید یا ویرایش را خاموش کنید."
+
+msgid "Editing is enabled. Save the form and test the result."
+msgstr "ویرایش فعال است. فرم را ذخیره و نتیجه را آزمایش کنید."
+
+msgid "This field meets the single-file and conflict checks. Enable editing when ready."
+msgstr "شرایط فایل تکی و عدم تداخل برقرار است. در صورت نیاز ویرایش را فعال کنید."
+
+msgid "Set native allowed extensions to jpg, jpeg, png. Other native limits still apply."
+msgstr "پسوندهای مجاز بومی را jpg, jpeg, png تنظیم کنید. سایر محدودیت‌های بومی همچنان برقرارند."
+
+msgid "Current extensions do not include JPEG or PNG. Adjust them before testing."
+msgstr "پسوندهای فعلی شامل JPEG یا PNG نیستند. پیش از آزمایش آن‌ها را تنظیم کنید."
+
+msgid "Current allowed extensions are image-compatible; native size limits still apply."
+msgstr "پسوندهای مجاز فعلی با تصویر سازگارند؛ محدودیت‌های بومی حجم همچنان اعمال می‌شوند."

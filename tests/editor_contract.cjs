@@ -7,14 +7,14 @@ const {execFileSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const output = execFileSync('php', ['-r', `define('ABSPATH','/synthetic/');function add_action(...$a){}function wp_json_encode($v){return json_encode($v);}function __($s,$d){return $s;}require $argv[1];gfncr_editor_script();`, path.join(root,'gf-native-crop-rotate.php')], {encoding:'utf8'});
 const script = output.match(/<script>([\s\S]*?)<\/script>/)[1];
-let selected, alerts = [], saves = [], filter;
+let selected, alerts = [], saves = [], filter, refreshAction; const ui = {};
 const sandbox = {
   fieldSettings: {fileupload: ''}, document: {},
   GetSelectedField: () => selected,
   SetFieldProperty: (name, value) => { saves.push([name,value]); selected[name]=value; },
   window: {alert: msg => alerts.push(msg)},
-  jQuery: () => ({on(){}, prop(){}}),
-  gform: {addFilter(name, callback) { if (name==='gform_validation_error_form_editor') filter=callback; }},
+  jQuery: selector => ({on(){}, prop(key,value){ (ui[selector]??={})[key]=value; return this; }, text(value){ (ui[selector]??={}).text=value; return this; }}),
+  gform: {addAction(name,callback){ if(name==='gform_post_set_field_property') refreshAction=callback; },addFilter(name, callback) { if (name==='gform_validation_error_form_editor') filter=callback; }},
 };
 vm.createContext(sandbox); vm.runInContext(script,sandbox);
 assert.equal(typeof filter, 'function', 'editor save validation not registered');
@@ -48,3 +48,20 @@ for (const property of ['gpfupEnable','gpfupUpgradeToMultipleFiles']) {
   for (const off of [false,0,'0','',null,undefined]) assert.equal(filter('',{fields:[{...native,[property]:off}]}),'');
 }
 console.log('PASS editor opt-in, invalid save, existing error, no conversion, recovery (synthetic host)');
+
+selected={...native,gfncrEnabled:false,allowedExtensions:'pdf',multipleFiles:true,gpfupEnable:true};
+const before=JSON.stringify(selected);
+sandbox.gfncrRefreshField(selected);
+assert.equal(ui['#gfncr_enabled'].disabled,true);
+assert.match(ui['#gfncr_field_status'].text,/Multiple Files/);
+assert.match(ui['#gfncr_field_status'].text,/File Upload Pro/);
+assert.match(ui['#gfncr_extension_status'].text,/do not include/);
+assert.equal(JSON.stringify(selected),before);
+selected.gfncrEnabled=true;refreshAction('gfncrEnabled',selected);
+assert.equal(ui['#gfncr_enabled'].disabled,false,'must permit turning off incompatible existing opt-in');
+assert.match(ui['#gfncr_field_status'].text,/before saving/);
+selected.multipleFiles=false;selected.gpfupEnable=false;selected.allowedExtensions='jpg, jpeg, png';
+refreshAction('allowedExtensions',selected);
+assert.match(ui['#gfncr_extension_status'].text,/image-compatible/);
+assert.match(ui['#gfncr_field_status'].text,/Editing is enabled/);
+console.log('PASS contextual field feedback, live property change, no silent mutation (synthetic host)');
