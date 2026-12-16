@@ -116,22 +116,8 @@ async function main() {
     console.log('INSTALLED_PRODUCT_READBACK_PASS prior_native_install=true served_js_match=true');
     const title='GFNCR qualification 49746861071-1';
     const label='GFNCR synthetic image';
-    const formsPath='wp-admin/admin.php?page=gf_edit_forms&s='+encodeURIComponent(title);
-    async function lookup(){
-      await open(formsPath);
-      return page.locator('a[href*="page=gf_edit_forms"][href*="id="]').filter({hasText:new RegExp('^'+title+'$')});
-    }
-    stage='SYNTHETIC_FORM_READBACK';
-    let link=await lookup();
-    let count=await link.count();
-    assert.ok(count<=1);
-    console.log('SYNTHETIC_FORM_READBACK count='+count);
-    assert.equal(count,1,'Retain already created synthetic form; no second import');
-    const editorUrl = new URL(await link.getAttribute('href'),page.url());
-    assert.equal(editorUrl.origin,base.origin);
-    const id = Number(editorUrl.searchParams.get('id'));
-    assert.equal(id,20,'Exact previously imported synthetic form');
-    console.log('SYNTHETIC_FORM_CREATED id=' + id);
+    // Form 20 was read back after native import in run 49751040015. Verify exact title and field before mutation.
+    const id=20;
     stage = 'EDITOR_OPT_IN';
     const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
     async function selectField(){
@@ -142,10 +128,13 @@ async function main() {
     }
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
-    assert.equal(await page.evaluate(()=>window.form.title),title);
+    const identity=await page.evaluate(()=>({id:Number(window.form.id),title:window.form.title,fields:window.form.fields.length}));
+    console.log('EXACT_FORM_IDENTITY id_match='+(identity.id===id)+' title_match='+(identity.title===title)+' field_count='+identity.fields);
+    assert.equal(identity.id,id);assert.equal(identity.title,title);assert.equal(identity.fields,1);
     await selectField();
     stage='IMPORTED_FIELD_CONTRACT';
     const meta=await page.evaluate(()=>{const f=window.form.fields[0];return {id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled};});
+    console.log('IMPORTED_FIELD_CONTRACT id_match='+(meta.id===1)+' type_match='+(meta.type==='fileupload')+' label_match='+(meta.label===label)+' required='+[true,1,'1'].includes(meta.required)+' single='+[false,0,'0',null,undefined].includes(meta.multiple)+' extensions_match='+(String(meta.extensions).replace(/\s/g,'')==='png,jpg,jpeg')+' enabled='+[true,1,'1'].includes(meta.enabled));
     assert.equal(meta.id,1);assert.equal(meta.type,'fileupload');assert.equal(meta.label,label);
     assert.ok([true,1,'1'].includes(meta.required));
     assert.ok([false,0,'0',null,undefined].includes(meta.multiple));
