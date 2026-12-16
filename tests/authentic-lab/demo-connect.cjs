@@ -19,7 +19,7 @@ async function main() {
     const code = error?.cause?.code || error?.code;
     return allowedCodes.has(code) ? code : error?.name === 'TimeoutError' ? 'TIMEOUT' : 'OTHER';
   }
-  console.log('DEMO_BASE_PATH=' + (base.pathname === '/' ? 'ROOT' : /\\/wp-admin\\/$|\\/wp-login\\.php\\/$/.test(base.pathname) ? 'ADMIN_OR_LOGIN_PATH' : 'SUBPATH'));
+  console.log('DEMO_BASE_PATH=' + (base.pathname === '/' ? 'ROOT' : (base.pathname.endsWith('/wp-admin/') || base.pathname.endsWith('/wp-login.php/')) ? 'ADMIN_OR_LOGIN_PATH' : 'SUBPATH'));
   let target = url('wp-login.php');
   for (let hop=0; hop<4; hop++) {
     let response;
