@@ -1,6 +1,6 @@
 # GF Native Crop & Rotate
 
-**GFNCR 0.1.1 — first official release candidate; see GitHub Releases for actual publication state. The PHP header is the version authority.**
+**GFNCR 0.1.1 — first official release. [Download the verified installable ZIP](https://github.com/rezahh107/Gf-Native-Crop-Rotate/releases/tag/v0.1.1). GPL-2.0-or-later.** The PHP header is the version authority; the release tag identifies the immutable-by-policy historical source.
 
 GFNCR enhances selected native Gravity Forms Single File Upload fields with mandatory crop confirmation, optional 90-degree rotation and conditional image optimization. Gravity Forms remains the sole owner of upload, server validation, file storage, Entry association and confirmation. No separate uploader, database, external processing service or front-end framework is used.
 

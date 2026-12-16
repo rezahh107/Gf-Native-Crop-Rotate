@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import warnings
 import zipfile
 
@@ -329,6 +330,33 @@ class Lifecycle(unittest.TestCase):
         r.verify_release_metadata(ROOT,version,not version.endswith("-dev"))
         with self.assertRaises(r.Hold):
             r.verify_release_metadata(ROOT,"9.9.9",True)
+
+    def test_acknowledged_draft_delayed_readback_only_reads_retry(self):
+        m,n=self.prepare()
+        original=self.remote.releases
+        missing=0
+        def delayed():
+            nonlocal missing
+            if self.remote.items and missing<2:
+                missing+=1
+                return []
+            return original()
+        self.remote.releases=delayed
+        with patch.object(r.time,"sleep") as pause:
+            self.publish(m,n)
+        self.assertEqual(missing,2)
+        self.assertEqual(pause.call_count,2)
+        self.assertEqual(self.remote.effects.count("create"),1)
+        self.assertEqual(self.remote.effects.count("publish"),1)
+
+    def test_acknowledged_draft_not_visible_stops_without_duplicate_effect(self):
+        m,n=self.prepare()
+        self.remote.releases=lambda: []
+        with patch.object(r.time,"sleep"), self.assertRaisesRegex(r.Hold,"not yet visible"):
+            self.publish(m,n)
+        self.assertEqual(self.remote.effects,["create"])
+        self.assertTrue(self.remote.items[0]["draft"])
+        self.assertFalse(self.remote.saved)
 
 
 if __name__=="__main__":
