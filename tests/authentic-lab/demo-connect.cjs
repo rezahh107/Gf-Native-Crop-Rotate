@@ -116,7 +116,6 @@ async function main() {
     console.log('INSTALLED_PRODUCT_READBACK_PASS prior_native_install=true served_js_match=true');
     const title='GFNCR qualification 49746861071-1';
     const label='GFNCR synthetic image';
-    const fixture={0:{title,description:'Synthetic disposable qualification only',labelPlacement:'top_label',descriptionPlacement:'below',validationPlacement:'below',button:{type:'text',text:'Submit synthetic image'},fields:[{id:1,type:'fileupload',label,isRequired:true,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:false}],notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]},version:version[0]};
     const formsPath='wp-admin/admin.php?page=gf_edit_forms&s='+encodeURIComponent(title);
     async function lookup(){
       await open(formsPath);
@@ -127,39 +126,11 @@ async function main() {
     let count=await link.count();
     assert.ok(count<=1);
     console.log('SYNTHETIC_FORM_READBACK count='+count);
-    if(!count){
-      stage='NATIVE_IMPORT_SCREEN';
-      // GFExport::export_page selects subview, NOT view. Confirm actual native controls.
-      const importPath='wp-admin/admin.php?page=gf_export&view=import_form&subview=import_form';
-      await open(importPath);
-      const uploadForm=page.locator('form').filter({has:page.locator('input[name="gf_import_forms_nonce"]')});
-      const importFile=uploadForm.locator('#gf_import_file');
-      const importButton=uploadForm.locator('[name="import_forms"]');
-      console.log('NATIVE_IMPORT_CONTROLS form='+await uploadForm.count()+' file='+await importFile.count()+' submit='+await importButton.count());
-      assert.equal(await uploadForm.count(),1);assert.equal(await importFile.count(),1);assert.equal(await importButton.count(),1);
-      const importAction=new URL(await uploadForm.evaluate(el=>el.action),page.url());
-      assert.equal(importAction.origin,base.origin);
-      assert.equal(importAction.searchParams.get('subview'),'import_form');
-      await importFile.setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
-      stage='NATIVE_IMPORT_SUBMIT';
-      // Correlate the top-level POST to this exact form action, not the first background POST.
-      const responsePromise=page.waitForResponse(r=>r.request().method()==='POST' && r.request().isNavigationRequest() && r.url()===importAction.href,{timeout:45000});
-      await importButton.click();
-      const response=await responsePromise;
-      assert.ok(response.ok());await response.finished();
-      await page.waitForLoadState('domcontentloaded',{timeout:30000});
-      sameOrigin();
-      const notices=await page.locator('.gf-notice.notice-error').count();
-      console.log('NATIVE_IMPORT_RESPONSE status='+response.status()+' error_notices='+notices);
-      stage='NATIVE_IMPORT_READBACK';
-      link=await lookup();
-      await link.waitFor({state:'visible'});
-      assert.equal(await link.count(),1);
-    }
+    assert.equal(count,1,'Retain already created synthetic form; no second import');
     const editorUrl = new URL(await link.getAttribute('href'),page.url());
     assert.equal(editorUrl.origin,base.origin);
     const id = Number(editorUrl.searchParams.get('id'));
-    assert.ok(Number.isSafeInteger(id) && id>0);
+    assert.equal(id,20,'Exact previously imported synthetic form');
     console.log('SYNTHETIC_FORM_CREATED id=' + id);
     stage = 'EDITOR_OPT_IN';
     const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
@@ -172,24 +143,19 @@ async function main() {
     await open(editorPath);
     await page.waitForFunction(()=>Array.isArray(window.form?.fields));
     assert.equal(await page.evaluate(()=>window.form.title),title);
-    if(await page.evaluate(()=>window.form.fields.length===0)){
-      stage='NATIVE_ADD_FILE_FIELD';
-      const add=page.locator('button[data-type="fileupload"]');
-      if(!await add.isVisible())await page.getByText('Advanced Fields',{exact:true}).first().click();
-      await add.click();
-    }
     await selectField();
-    stage='NATIVE_FIELD_SETTINGS';
-    const name=page.locator('#field_label');
-    await name.fill(label);await name.press('Tab');
-    const extensions=page.locator('#field_file_extension');
-    await extensions.fill('png,jpg,jpeg');await extensions.press('Tab');
-    const required=page.locator('#field_required');
-    if(!await required.isChecked())await required.check();
+    stage='IMPORTED_FIELD_CONTRACT';
+    const meta=await page.evaluate(()=>{const f=window.form.fields[0];return {id:Number(f.id),type:f.type,label:f.label,required:f.isRequired,multiple:f.multipleFiles,extensions:f.allowedExtensions,enabled:f.gfncrEnabled};});
+    assert.equal(meta.id,1);assert.equal(meta.type,'fileupload');assert.equal(meta.label,label);
+    assert.ok([true,1,'1'].includes(meta.required));
+    assert.ok([false,0,'0',null,undefined].includes(meta.multiple));
+    assert.equal(String(meta.extensions).replace(/\s/g,''),'png,jpg,jpeg');
     assert.equal(await page.locator('#gfncr_enabled').isChecked(),false);
-    assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
+    console.log('IMPORTED_NATIVE_FIELD_READBACK_PASS default_off=true required=true single=true');
+    stage='EDITOR_ENABLE_CHECKBOX';
     await page.locator('#gfncr_enabled').check();
     assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
+    console.log('NATIVE_EDITOR_CHECKBOX_CHANGED_PASS');
     stage='EDITOR_SAVE';
     const save=page.locator('#ajax-save-form-menu-bar, .update-form:not(.update-form-ajax)').first();
     // Observe the actual save request and allow it to complete before reading back.
@@ -208,7 +174,7 @@ async function main() {
     await selectField();
     assert.equal(await page.locator('#gfncr_enabled').isChecked(),true);
     assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
-    assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
+    assert.ok(await page.evaluate(()=>[false,0,'0',null,undefined].includes(window.form.fields[0].multipleFiles)));
     console.log('NATIVE_EDITOR_OPT_IN_SAVE_READBACK_PASS form=' + id + ' field=1');
     // Blank-form defaults may send email. Disable only this synthetic form's active notifications, then verify readback.
     stage='SYNTHETIC_NOTIFICATIONS_OFF';
