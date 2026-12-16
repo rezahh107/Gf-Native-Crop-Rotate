@@ -1,6 +1,10 @@
 'use strict';
 // Read-only except ordinary login. Never emit target URL, account, page HTML or raw errors.
 const { chromium } = require('playwright');
+const { readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const assert = require('node:assert/strict');
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 async function main() {
   const raw = process.env.GFNCR_DEMO_URL;
   const user = process.env.GFNCR_DEMO_USERNAME;
@@ -98,7 +102,144 @@ async function main() {
     stage = 'PLUGIN_UPLOAD_AVAILABLE';
     await open('wp-admin/plugin-install.php?tab=upload');
     if (!(await page.locator('input[type="file"][name="pluginzip"]').isVisible())) throw Error('UPLOAD_CONTROL_UNAVAILABLE');
-    console.log('REMOTE_HOST_PREFLIGHT_PASS gravityforms=' + version[0] + ' chromium=' + browser.version() + ' upload_control=true; no plugin installed; no form or Entry read/changed');
+    console.log('REMOTE_HOST_PREFLIGHT_PASS gravityforms=' + version[0] + ' chromium=' + browser.version() + ' upload_control=true');
+    // Only the authorized disposable host. Never overwrite an existing plugin without a separate identity check.
+    if (!process.env.GFNCR_DEMO_PRODUCT_ZIP) return;
+    stage = 'EXACT_PRODUCT_INSTALL';
+    await open('wp-admin/plugins.php');
+    const productRow = page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"]');
+    if (await productRow.count()) throw Error('EXISTING_PRODUCT_REQUIRES_READBACK');
+    await open('wp-admin/plugin-install.php?tab=upload');
+    const zip = readFileSync(process.env.GFNCR_DEMO_PRODUCT_ZIP);
+    console.log('PRODUCT_PACKAGE_SHA256=' + hash(zip));
+    const input = page.locator('input[type="file"][name="pluginzip"]');
+    await input.setInputFiles(process.env.GFNCR_DEMO_PRODUCT_ZIP);
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('#install-plugin-submit').click()]);
+    sameOrigin();
+    const activate = page.locator('a[href*="action=activate"][href*="gf-native-crop-rotate"]');
+    await activate.waitFor({state:'visible',timeout:30000});
+    stage = 'EXACT_PRODUCT_ACTIVATE';
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),activate.click()]);
+    sameOrigin();
+    await open('wp-admin/plugins.php');
+    await page.locator('tr[data-plugin="gf-native-crop-rotate/gf-native-crop-rotate.php"].active').waitFor({state:'visible'});
+    console.log('PRODUCT_NATIVE_INSTALL_ACTIVATE_PASS version=0.1.0-dev');
+    // New synthetic form; import only an OFF native field, with no mail notifications.
+    stage = 'CREATE_SYNTHETIC_FORM';
+    const title = 'GFNCR qualification ' + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
+    const label = 'GFNCR synthetic image';
+    const fixture = {0:{title,description:'Synthetic disposable qualification only',labelPlacement:'top_label',descriptionPlacement:'below',validationPlacement:'below',button:{type:'text',text:'Submit synthetic image'},fields:[{id:1,type:'fileupload',label,isRequired:true,multipleFiles:false,allowedExtensions:'png,jpg,jpeg',gfncrEnabled:false}],notifications:[],confirmations:[{id:'gfncr-confirmation',name:'Default Confirmation',isDefault:true,type:'message',message:'GFNCR synthetic receipt'}]},version:version[0]};
+    await open('wp-admin/admin.php?page=gf_export&view=import_form');
+    await page.locator('#gf_import_file').setInputFiles({name:'gfncr-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('[name=import_forms]').click()]);
+    sameOrigin();
+    await open('wp-admin/admin.php?page=gf_edit_forms');
+    const link = page.getByRole('link',{name:title,exact:true});
+    await link.waitFor({state:'visible'});
+    assert.equal(await link.count(),1);
+    const editorUrl = new URL(await link.getAttribute('href'),page.url());
+    assert.equal(editorUrl.origin,base.origin);
+    const id = Number(editorUrl.searchParams.get('id'));
+    assert.ok(Number.isSafeInteger(id) && id>0);
+    console.log('SYNTHETIC_FORM_CREATED id=' + id);
+    stage = 'EDITOR_OPT_IN';
+    const editorPath='wp-admin/admin.php?page=gf_edit_forms&id='+id;
+    async function selectField(){
+      await page.waitForFunction(()=>Array.isArray(window.form?.fields) && window.form.fields.length===1 && window.form.fields[0].type==='fileupload');
+      const field=page.locator('#field_1');
+      await field.click();
+      await page.locator('#gfncr_enabled').waitFor({state:'visible'});
+    }
+    await open(editorPath);
+    await selectField();
+    assert.equal(await page.locator('#gfncr_enabled').isChecked(),false);
+    assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
+    await page.locator('#gfncr_enabled').check();
+    assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
+    stage='EDITOR_SAVE';
+    const save=page.locator('#ajax-save-form-menu-bar, .update-form:not(.update-form-ajax)').first();
+    // Observe the actual save request and allow it to complete before reading back.
+    const saveResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).origin===base.origin && /admin-ajax\.php|admin\.php|wp-json/.test(new URL(r.url()).pathname),{timeout:30000});
+    await save.click();
+    const saved=await saveResponse;
+    assert.ok(saved.ok()); await saved.finished();
+    await open(editorPath);
+    await selectField();
+    assert.equal(await page.locator('#gfncr_enabled').isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.form.fields[0].gfncrEnabled),true);
+    assert.equal(await page.locator('#field_multiple_files').isChecked(),false);
+    console.log('NATIVE_EDITOR_OPT_IN_SAVE_READBACK_PASS form=' + id + ' field=1');
+    // The real GF preview exercises native postback. It is not proof of an anonymous embedded page.
+    const preview='?gf_page=preview&id='+id;
+    const entries='wp-admin/admin.php?page=gf_entries&id='+id;
+    const formSelector='#gform_'+id, inputSelector='#input_'+id+'_1';
+    const entryIds=async()=>{
+      await open(entries);
+      return await page.locator('input[name="entry[]"]').evaluateAll(nodes=>nodes.map(el=>Number(el.value)).filter(Number.isSafeInteger));
+    };
+    stage='FRESH_FORM_NO_ENTRIES';
+    assert.deepEqual(await entryIds(),[]);
+    const original=readFileSync(process.env.GFNCR_DEMO_SYNTHETIC_PNG);
+    const fixtureName='synthetic-original.png';
+    stage='REAL_GF_NEGATIVE_ORIGINAL';
+    await open(preview);
+    await page.locator(inputSelector).waitFor({state:'visible'});
+    assert.equal(await page.locator('.gfncr-editor').count(),1);
+    assert.equal(await page.locator(inputSelector).getAttribute('name'),'input_1');
+    assert.equal(await page.locator(inputSelector).evaluate(el=>el.multiple),false);
+    // Verify the served JS of the installed package against the exact subject bytes.
+    const servedScript=await page.locator('script[src*="/gf-native-crop-rotate/assets/js/handoff.js"]').getAttribute('src');
+    const asset=new URL(servedScript,page.url()); assert.equal(asset.origin,base.origin);
+    const jsResponse=await context.request.get(asset.href,{maxRedirects:0});
+    assert.ok(jsResponse.ok()); assert.equal(hash(await jsResponse.body()),hash(readFileSync(process.env.GFNCR_DEMO_PRODUCT_JS)));
+    console.log('INSTALLED_ASSET_BYTE_MATCH_PASS');
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.evaluate(({bytes,sel,name})=>{
+      const input=document.querySelector(sel);
+      const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(bytes)],name,{type:'image/png'}));input.files=dt.files;
+      setTimeout(()=>HTMLFormElement.prototype.submit.call(input.form),0);
+    },{bytes:Array.from(original),sel:inputSelector,name:fixtureName})]);
+    sameOrigin();
+    assert.ok(await page.locator(formSelector+' .gfield_validation_message, '+formSelector+' .gform_validation_errors, #gform_wrapper_'+id+' .gform_validation_errors').count());
+    assert.deepEqual(await entryIds(),[]);
+    console.log('NATIVE_SERVER_REJECTS_UNCONFIRMED_ORIGINAL_NO_ENTRY_PASS');
+    stage='REAL_GF_EDIT_AND_SUBMIT';
+    await open(preview);
+    await page.locator(inputSelector).setInputFiles({name:fixtureName,mimeType:'image/png',buffer:original});
+    await page.locator('.gfncr-controls').waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.locator(inputSelector).evaluate(el=>el.files.length),0);
+    await page.locator('.gfncr-crop').fill('50');
+    await page.locator('.gfncr-rotate').click();
+    await page.locator('.gfncr-confirm').click();
+    await page.waitForFunction(()=>document.querySelector('.gfncr-editor input[type="hidden"]')?.value==='confirmed');
+    const edited=await page.evaluate(async sel=>{
+      const input=document.querySelector(sel),file=new FormData(input.form).get('input_1');
+      const bytes=Array.from(new Uint8Array(await file.arrayBuffer()));
+      const bitmap=await createImageBitmap(file);const result={bytes,name:file.name,mime:file.type,width:bitmap.width,height:bitmap.height};bitmap.close();return result;
+    },inputSelector);
+    assert.deepEqual([edited.width,edited.height],[100,200]);
+    assert.equal(edited.name,'synthetic-original-edited.png'); assert.equal(edited.mime,'image/png');
+    const editedHash=hash(Buffer.from(edited.bytes));assert.notEqual(editedHash,hash(original));
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:45000}),page.locator('#gform_submit_button_'+id).click()]);
+    sameOrigin();
+    await page.locator('#gform_confirmation_message_'+id).waitFor({state:'visible'});
+    console.log('NATIVE_POSTBACK_CONFIRMATION_PASS dimensions=100x200 edited_sha256='+editedHash);
+    stage='REAL_ENTRY_FILE_READBACK';
+    const ids=await entryIds();assert.equal(ids.length,1);const entry=ids[0];assert.ok(entry>0);
+    await open('wp-admin/admin.php?page=gf_entries&view=entry&id='+id+'&lid='+entry);
+    assert.equal(Number(await page.locator('#entry_id').inputValue()),entry);
+    const fieldName=page.locator('.entry-view-field-name').filter({hasText:label});
+    assert.equal(await fieldName.count(),1);
+    const fileLink=fieldName.locator('xpath=../following-sibling::tr[1]//a').first();
+    await fileLink.waitFor({state:'visible'});
+    const fileUrl=new URL(await fileLink.getAttribute('href'),page.url());
+    assert.equal(fileUrl.origin,base.origin);
+    const persisted=await context.request.get(fileUrl.href,{maxRedirects:0});
+    assert.ok(persisted.ok());
+    const body=await persisted.body();
+    assert.equal(hash(body),editedHash);
+    assert.equal(body.length,edited.bytes.length);
+    console.log('REAL_GF_ENTRY_EXACT_EDITED_BYTES_PASS form='+id+' field=1 entry='+entry+' size='+body.length+' sha256='+editedHash+' preview_postback=true');
+
   } catch { throw Error('REMOTE_HOST_PREFLIGHT_FAILED stage=' + stage); }
   finally { await browser.close(); }
 }

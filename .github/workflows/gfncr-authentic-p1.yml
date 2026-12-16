@@ -276,7 +276,7 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
     environment: gfncr-authentic-qualification
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - name: Require authorized disposable Demo access
         env:
@@ -310,7 +310,23 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
           "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
           echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
-      - name: Authenticate and observe active GF and native plugin upload control
+      - name: Checkout current exact product for packaging
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
+          path: demo-subject
+          persist-credentials: false
+      - name: Package exact current product and synthetic input (no credentials)
+        run: |
+          set -eu
+          test "$(git -C demo-subject rev-parse HEAD)" = "16d10cb33a1b97044950eb5affaef41e78b87324"
+          sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip"
+          unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
+          python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
+          echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
+      - name: Install exact product, save native field and verify genuine Entry
         env:
           GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
           GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
