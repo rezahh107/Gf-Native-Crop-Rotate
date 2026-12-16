@@ -1,0 +1,338 @@
+name: GFNCR Authentic P1 Qualification (trusted fixed subject)
+
+on:
+  # No automatic vendor execution while the authorized source is unresolved.
+  # This branch-only workflow is not dispatchable until registered on default or given a trusted branch trigger.
+  workflow_dispatch:
+  # Dedicated trusted same-repository branch; no PR secret execution.
+  push:
+    branches: [lab/authentic-pr2-gf]
+
+permissions:
+  contents: read
+
+jobs:
+  authentic-p1:
+    name: WP 6.8.3 / authorized GF / native File -> Entry
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
+    environment: gfncr-authentic-qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    services:
+      database:
+        image: mariadb:11.4.8@sha256:bc474f00629f0123c10f9e1bca193a45d18af15a274cf0656acda64f1086c3b6
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -uroot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      GFNCR_SUBJECT_SHA: '16d10cb33a1b97044950eb5affaef41e78b87324'
+      GFNCR_SOURCE_REPO: 'rezahh107/Gf-Native-Crop-Rotate'
+      GFNCR_GF_SHA: ${{ vars.GFNCR_GF_SHA256 }}
+      GFNCR_GF_SIZE: ${{ vars.GFNCR_GF_BYTES }}
+      GFNCR_WP_VERSION: '6.8.3'
+      GFNCR_GF_VERSION: ${{ vars.GFNCR_GF_VERSION }}
+      GFNCR_GF_ARCHIVE: /tmp/gfncr-authorized-gf.zip
+      GFNCR_LAB_DIR: /tmp/gfncr-lab-data
+      GFNCR_WP_DIR: /tmp/gfncr-wordpress
+      GFNCR_WP_CLI: /tmp/gfncr-wp-cli.phar
+      GFNCR_PACKAGE: /tmp/gfncr-pr2.zip
+    steps:
+      - name: Checkout trusted same-repository lab
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Fail closed on lab identity and source policy
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_REPOSITORY" = "$GFNCR_SOURCE_REPO"
+          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
+          test -f tests/authentic-lab/browser.cjs
+          ! git ls-files | grep -Ei '(gravityforms.*\.zip|file-upload-pro.*\.zip)'
+          ! grep -R -E '(drive\.usercontent\.google\.com|drive\.google\.com/file)' \
+              tests/authentic-lab .github/workflows/gfncr-authentic-p1.yml
+          mkdir -p "$GFNCR_LAB_DIR" "$GFNCR_WP_DIR"
+          echo "LAB_TRUST_BOUNDARY_PASS no_credential_write=true candidate=$GFNCR_SUBJECT_SHA"
+      - name: Checkout immutable PR 2 product in isolated directory
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: rezahh107/Gf-Native-Crop-Rotate
+          ref: 16d10cb33a1b97044950eb5affaef41e78b87324
+          path: subject
+          persist-credentials: false
+      - name: Obtain authorized vendor ZIP (no public fallback)
+        env:
+          GFNCR_GF_ZIP_URL: ${{ secrets.GFNCR_GF_ZIP_URL }}
+          GFNCR_GF_SOURCE_HOST: ${{ vars.GFNCR_GF_SOURCE_HOST }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          # No credentials or proprietary bytes enter the workspace, log or cache.
+          python3 - <<'PY'
+          import os, re, urllib.parse
+          url = os.environ.get('GFNCR_GF_ZIP_URL', '')
+          host = os.environ.get('GFNCR_GF_SOURCE_HOST', '')
+          try:
+              parsed = urllib.parse.urlsplit(url)
+              valid = (bool(host) and parsed.scheme == 'https' and parsed.hostname == host
+                       and parsed.port in (None, 443) and parsed.username is None and parsed.password is None
+                       and not parsed.fragment and not any(ord(c) < 33 for c in url))
+          except ValueError:
+              valid = False
+          if not valid:
+              raise SystemExit('Authorized direct HTTPS package source is missing or invalid')
+          if not re.fullmatch(r'[0-9a-f]{64}', os.environ.get('GFNCR_GF_SHA', '')):
+              raise SystemExit('Expected SHA-256 missing')
+          if os.environ['GFNCR_GF_SHA'] == '542f56ae0747f3661d1474996527298027db3fb8ed3e6469a6391aaabf61069b':
+              raise SystemExit('Historical package is held pending source qualification')
+          if not re.fullmatch(r'[1-9][0-9]{0,7}', os.environ.get('GFNCR_GF_SIZE', '')):
+              raise SystemExit('Expected package size missing or invalid')
+          if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,3}', os.environ.get('GFNCR_GF_VERSION', '')):
+              raise SystemExit('Expected version missing or invalid')
+          PY
+          rm -f -- "$GFNCR_GF_ARCHIVE"
+          trap 'rm -f -- "$GFNCR_GF_ARCHIVE"' ERR
+          status=$(curl --silent --fail --proto '=https' --max-time 120 --max-filesize "$GFNCR_GF_SIZE" \
+            --output "$GFNCR_GF_ARCHIVE" --write-out '%{http_code}' --url "$GFNCR_GF_ZIP_URL" 2>/dev/null) || {
+              echo 'Authorized package download failed' >&2; exit 1;
+          }
+          test "$status" = 200
+          test "$(stat -c '%s' "$GFNCR_GF_ARCHIVE")" = "$GFNCR_GF_SIZE"
+          printf '%s  %s\n' "$GFNCR_GF_SHA" "$GFNCR_GF_ARCHIVE" | sha256sum -c -
+          python3 - <<'PY'
+          import os, stat, zipfile
+          with zipfile.ZipFile(os.environ['GFNCR_GF_ARCHIVE']) as archive:
+              names = set()
+              for item in archive.infolist():
+                  name = item.filename
+                  parts = name.rstrip('/').split('/')
+                  kind = stat.S_IFMT(item.external_attr >> 16)
+                  if (not parts or parts[0] != 'gravityforms' or any(p in ('', '.', '..') for p in parts)
+                          or '\\' in name or kind not in (0, stat.S_IFREG, stat.S_IFDIR)
+                          or name in names):
+                      raise SystemExit('Unexpected vendor archive structure')
+                  names.add(name)
+              if 'gravityforms/gravityforms.php' not in names:
+                  raise SystemExit('Gravity Forms entrypoint missing')
+          PY
+          unzip -tq "$GFNCR_GF_ARCHIVE" >/dev/null
+          echo 'AUTHORIZED_PACKAGE_BYTES_MATCH'
+      - name: Install exact PHP 8.2
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240
+        with:
+          php-version: '8.2'
+          coverage: none
+          extensions: mysqli
+      - name: Verify exact inputs and package subject only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git -C subject rev-parse HEAD)" = "$GFNCR_SUBJECT_SHA"
+          php -r 'exit( PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 80300 ? 0 : 1 );'
+          vendor="$GFNCR_GF_ARCHIVE"
+          test "$(stat -c '%s' "$vendor")" = "$GFNCR_GF_SIZE"
+          printf '%s  %s\n' "$GFNCR_GF_SHA" "$vendor" | sha256sum -c -
+          unzip -tq "$vendor" >/dev/null
+          sh subject/scripts/verify.sh
+          sh subject/scripts/package.sh "$GFNCR_PACKAGE"
+          unzip -tq "$GFNCR_PACKAGE" >/dev/null
+          unzip -Z1 "$GFNCR_PACKAGE" | LC_ALL=C sort
+          test "$(unzip -p "$GFNCR_PACKAGE" gf-native-crop-rotate/gf-native-crop-rotate.php | sha256sum | cut -d' ' -f1)" = \
+            "$(sha256sum subject/gf-native-crop-rotate.php | cut -d' ' -f1)"
+          for file in tests/authentic-lab/*.php; do php -l "$file"; done
+          node --check tests/authentic-lab/browser.cjs
+          node --check tests/authentic-lab/assert.cjs
+          node --check tests/authentic-lab/ajax.cjs
+          node --check tests/authentic-lab/ajax-assert.cjs
+          node tests/authentic-lab/ajax-oracle-check.cjs
+          python3 -m py_compile tests/authentic-lab/image.py
+          printf '{"subject_sha":"%s","vendor_version":"%s","vendor_sha256":"%s","plugin_zip_sha256":"%s","source":"authorized_direct_https","php":"%s"}\n' \
+            "$GFNCR_SUBJECT_SHA" "$GFNCR_GF_VERSION" "$GFNCR_GF_SHA" \
+            "$(sha256sum "$GFNCR_PACKAGE" | cut -d' ' -f1)" "$(php -r 'echo PHP_VERSION;')" \
+            > "$GFNCR_LAB_DIR/identity.json"
+          echo 'EXACT_INPUTS_VERIFIED'
+      - name: Install real WordPress and operational database
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          curl -L --fail --retry 3 -sS -o "$GFNCR_WP_CLI" \
+            https://github.com/wp-cli/wp-cli/releases/download/v2.12.0/wp-cli-2.12.0.phar
+          printf '%s  %s\n' 'ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c' "$GFNCR_WP_CLI" | sha256sum -c -
+          php "$GFNCR_WP_CLI" core download --path="$GFNCR_WP_DIR" --version="$GFNCR_WP_VERSION" --force
+          php "$GFNCR_WP_CLI" config create --path="$GFNCR_WP_DIR" --dbname=wordpress --dbuser=root --dbpass='' --dbhost=127.0.0.1:3306 --skip-check
+          password="$(openssl rand -hex 24)"
+          php "$GFNCR_WP_CLI" core install --path="$GFNCR_WP_DIR" --url=http://127.0.0.1:8080 \
+            --title='GFNCR Disposable Synthetic Lab' --admin_user=lab_admin \
+            --admin_password="$password" --admin_email=lab@example.invalid --skip-email
+          unset password
+          test "$(php "$GFNCR_WP_CLI" core version --path="$GFNCR_WP_DIR")" = "$GFNCR_WP_VERSION"
+          php "$GFNCR_WP_CLI" option update home http://127.0.0.1:8080 --path="$GFNCR_WP_DIR"
+          php "$GFNCR_WP_CLI" option update siteurl http://127.0.0.1:8080 --path="$GFNCR_WP_DIR"
+          test "$(php "$GFNCR_WP_CLI" option get home --path="$GFNCR_WP_DIR")" = 'http://127.0.0.1:8080'
+          test "$(php "$GFNCR_WP_CLI" option get siteurl --path="$GFNCR_WP_DIR")" = 'http://127.0.0.1:8080'
+          echo 'WORDPRESS_REAL_INSTALL_PASS'
+      - name: Install and activate genuine Gravity Forms and exact candidate artifact
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          vendor="$GFNCR_GF_ARCHIVE"
+          unzip -q "$vendor" -d "$GFNCR_WP_DIR/wp-content/plugins/"
+          unzip -q "$GFNCR_PACKAGE" -d "$GFNCR_WP_DIR/wp-content/plugins/"
+          test -f "$GFNCR_WP_DIR/wp-content/plugins/gravityforms/gravityforms.php"
+          rm -f -- "$vendor"
+          php "$GFNCR_WP_CLI" plugin activate gravityforms gf-native-crop-rotate --path="$GFNCR_WP_DIR"
+          test "$(php "$GFNCR_WP_CLI" plugin get gravityforms --field=version --path="$GFNCR_WP_DIR")" = "$GFNCR_GF_VERSION"
+          test "$(php "$GFNCR_WP_CLI" plugin get gf-native-crop-rotate --field=version --path="$GFNCR_WP_DIR")" = '0.1.0-dev'
+          mkdir -p "$GFNCR_WP_DIR/wp-content/mu-plugins"
+          cp tests/authentic-lab/observer.php "$GFNCR_WP_DIR/wp-content/mu-plugins/gfncr-ci-observer.php"
+          echo 'EXACT_PLUGINS_ACTIVATED'
+      - name: Create genuine GFAPI form/field opt-in and synthetic PNG
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          php "$GFNCR_WP_CLI" --path="$GFNCR_WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/authentic-lab/setup.php" --use-include
+          python3 tests/authentic-lab/image.py "$GFNCR_LAB_DIR/synthetic-original.png"
+          echo "GFNCR_ORIGINAL_SHA256=$(sha256sum "$GFNCR_LAB_DIR/synthetic-original.png" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          test -s "$GFNCR_LAB_DIR/fixture.json"
+      - name: Start actual WordPress HTTP server and browser
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          php "$GFNCR_WP_CLI" server --path="$GFNCR_WP_DIR" --host=127.0.0.1 --port=8080 > "$RUNNER_TEMP/gfncr-php-server.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/gfncr-php-server.pid"
+          for i in {1..35}; do
+            if curl -sS --max-time 2 -o /dev/null http://127.0.0.1:8080/ ; then break; fi
+            sleep 1
+          done
+          curl --fail -sS -o /dev/null http://127.0.0.1:8080/
+          curl --fail -sS -o /dev/null http://127.0.0.1:8080/wp-content/plugins/gf-native-crop-rotate/assets/js/handoff.js
+          curl --fail -sS -o /dev/null http://127.0.0.1:8080/wp-includes/js/jquery/jquery.min.js
+          npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
+          echo 'REAL_HTTP_AND_CHROMIUM_STARTED'
+      - name: Exercise real native postback and negative original bypass
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node tests/authentic-lab/browser.cjs
+          test -s "$GFNCR_LAB_DIR/browser.json"
+      - name: Read persisted file via real GFAPI and assert exact bytes
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          php "$GFNCR_WP_CLI" --path="$GFNCR_WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/authentic-lab/readback.php" --use-include
+          node tests/authentic-lab/assert.cjs
+          test -s "$GFNCR_LAB_DIR/assertion.json"
+      - name: Exercise actual GF legacy iframe and modern AJAX from edited native input
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node tests/authentic-lab/ajax.cjs
+          test -s "$GFNCR_LAB_DIR/ajax-iframe.json"
+          test -s "$GFNCR_LAB_DIR/ajax-ajax.json"
+      - name: Verify all three saved native Entries and exact edited bytes
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          php "$GFNCR_WP_CLI" --path="$GFNCR_WP_DIR" eval-file "$GITHUB_WORKSPACE/tests/authentic-lab/ajax-readback.php" --use-include
+          node tests/authentic-lab/ajax-assert.cjs
+          test -s "$GFNCR_LAB_DIR/ajax-assertion.json"
+      - name: Remove vendor ZIP even on setup failure
+        if: always()
+        run: rm -f -- "$GFNCR_GF_ARCHIVE"
+      - name: Upload sanitized evidence only (no vendor package/media)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gfncr-authentic-p1-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            /tmp/gfncr-lab-data/identity.json
+            /tmp/gfncr-lab-data/negative-preflight.json
+            /tmp/gfncr-lab-data/positive-frontend.json
+            /tmp/gfncr-lab-data/fixture.json
+            /tmp/gfncr-lab-data/validation.jsonl
+            /tmp/gfncr-lab-data/browser.json
+            /tmp/gfncr-lab-data/readback.json
+            /tmp/gfncr-lab-data/assertion.json
+            /tmp/gfncr-lab-data/ajax-iframe.json
+            /tmp/gfncr-lab-data/ajax-ajax.json
+            /tmp/gfncr-lab-data/ajax-readback.json
+            /tmp/gfncr-lab-data/ajax-assertion.json
+
+  demo-preflight:
+    name: Authorized remote WordPress / GF connection
+    if: github.event_name == 'push' && github.repository == 'rezahh107/Gf-Native-Crop-Rotate' && github.ref == 'refs/heads/lab/authentic-pr2-gf'
+    environment: gfncr-authentic-qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - name: Require authorized disposable Demo access
+        env:
+          GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
+          GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
+          GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
+        run: |
+          set -eu
+          missing=0
+          for name in GFNCR_DEMO_URL GFNCR_DEMO_USERNAME GFNCR_DEMO_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "BLOCKED: MISSING $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "BLOCKED: MISSING_DEMO_CONFIGURATION; no remote host contacted"
+            exit 1
+          fi
+          echo "DEMO_CONFIGURATION_PRESENT; values not logged"
+      - name: Checkout trusted branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Prepare existing Playwright tooling
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --check tests/authentic-lab/demo-connect.cjs
+          npm install --prefix "$RUNNER_TEMP/gfncr-playwright" --no-save --no-audit --no-fund playwright@1.55.0
+          "$RUNNER_TEMP/gfncr-playwright/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          echo "NODE_PATH=$RUNNER_TEMP/gfncr-playwright/node_modules" >> "$GITHUB_ENV"
+      - name: Checkout current exact product for packaging
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 70db4137432fa8befa53b274136bb031ff171c62
+          path: demo-subject
+          persist-credentials: false
+      - name: Package exact current product and synthetic input (no credentials)
+        run: |
+          set -eu
+          test "$(git -C demo-subject rev-parse HEAD)" = "70db4137432fa8befa53b274136bb031ff171c62"
+          sh demo-subject/scripts/package.sh "$RUNNER_TEMP/gfncr-demo-product.zip" release
+          unzip -tq "$RUNNER_TEMP/gfncr-demo-product.zip"
+          python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-synthetic.png"
+          python3 tests/authentic-lab/image.py "$RUNNER_TEMP/gfncr-alternate.png" alternate
+          echo "GFNCR_DEMO_ALTERNATE_PNG=$RUNNER_TEMP/gfncr-alternate.png" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_ZIP=$RUNNER_TEMP/gfncr-demo-product.zip" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_JS=$GITHUB_WORKSPACE/demo-subject/assets/js/handoff.js" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_PHP=$GITHUB_WORKSPACE/demo-subject/gf-native-crop-rotate.php" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_PRODUCT_MO=$GITHUB_WORKSPACE/demo-subject/languages/gf-native-crop-rotate-fa_IR.mo" >> "$GITHUB_ENV"
+          echo "GFNCR_DEMO_SYNTHETIC_PNG=$RUNNER_TEMP/gfncr-synthetic.png" >> "$GITHUB_ENV"
+      - name: Verify exact installed runtime and exercise fresh synthetic fixtures
+        env:
+          GFNCR_DEMO_URL: ${{ secrets.GFNCR_DEMO_URL }}
+          GFNCR_DEMO_USERNAME: ${{ secrets.GFNCR_DEMO_USERNAME }}
+          GFNCR_DEMO_PASSWORD: ${{ secrets.GFNCR_DEMO_PASSWORD }}
+        run: node tests/authentic-lab/demo-connect.cjs
