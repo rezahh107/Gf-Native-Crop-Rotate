@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -289,7 +290,8 @@ def prepare(root, out, api, production=False):
 def release_state(api, manifest, body):
     tag = "v"+manifest["version"]
     tags = api.tags()
-    matches = [r for r in api.releases() if r["tag_name"] == tag]
+    releases = api.releases()
+    matches = [r for r in releases if r["tag_name"] == tag]
     require(len(matches) <= 1, "duplicate release identity")
     release = matches[0] if matches else None
     if tag in tags:
@@ -301,7 +303,7 @@ def release_state(api, manifest, body):
                 "existing release identity conflicts")
         require(release["draft"] or tag in tags, "published release missing exact tag")
     # Existing public stable release determines legal next version. First release has no predecessor.
-    older = [stable_tuple(r["tag_name"][1:]) for r in api.releases()
+    older = [stable_tuple(r["tag_name"][1:]) for r in releases
              if not r["draft"] and not r["prerelease"] and r["tag_name"] != tag
              and r["tag_name"].startswith("v") and VERSION.fullmatch(r["tag_name"][1:])
              and not r["tag_name"].endswith("-dev")]
@@ -310,6 +312,19 @@ def release_state(api, manifest, body):
         require(manifest["version"] in {next_version(last,i) for i in ("major","minor","patch")},
                 "version is not next stable patch/minor/major")
     return release
+
+
+def observe_created_draft(api, manifest, body, expected_id):
+    """Retry reads only after an acknowledged create; never repeat creation."""
+    for delay in (0, 1, 2, 4):
+        if delay:
+            time.sleep(delay)
+        current = release_state(api, manifest, body)
+        if current is None:
+            continue
+        require(current["id"] == expected_id and current["draft"], "created draft identity changed")
+        return current
+    raise Hold("acknowledged draft not yet visible; read back remote state before retry")
 
 
 def check_assets(api, release, out, manifest, complete):
@@ -339,8 +354,10 @@ def publish_candidate(api, out, manifest, notes_text, expected_source, expected_
     release = release_state(api, manifest, body)
     if release is None:
         require(api.main() == expected_source, "Main moved before draft creation")
-        release = api.create(manifest, body)
-    require(release_state(api, manifest, body)["id"] == release["id"], "draft identity moved")
+        receipt = api.create(manifest, body)
+        release = observe_created_draft(api, manifest, body, receipt["id"])
+    current = release_state(api, manifest, body)
+    require(current is not None and current["id"] == release["id"], "draft identity moved")
     if release["draft"]:
         for name in sorted(check_assets(api, release, out, manifest, False)):
             current = release_state(api, manifest, body)
